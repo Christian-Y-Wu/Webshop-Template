@@ -2,12 +2,15 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ArrowRight, Instagram, Facebook, Youtube, Check, ShieldCheck, Truck, RotateCcw, Headphones } from 'lucide-react';
+import { ArrowRight, Instagram, Facebook, Youtube, Check, Loader2, ShieldCheck, Truck, RotateCcw, Headphones } from 'lucide-react';
 import { footerNav } from '@/config/navigation';
 import { siteConfig } from '@/config/site';
+import { CookieSettingsLink } from '@/components/marketing/cookie-consent';
 import { Logo } from '@/components/ui/logo';
+import { HoneypotField } from '@/components/ui/honeypot';
 import { PaymentIcons } from '@/components/ui/payment-icons';
 import { LocaleSwitcher } from '@/components/layout/locale-switcher';
+import { useNewsletterSignup } from '@/lib/use-form-post';
 
 const valueProps = [
   { icon: Truck, title: 'Free shipping', body: 'On all orders over $75' },
@@ -18,7 +21,13 @@ const valueProps = [
 
 export function Footer() {
   const [email, setEmail] = useState('');
-  const [subscribed, setSubscribed] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const { status, error, subscribe } = useNewsletterSignup('footer');
+  const subscribed = status === 'done';
+  const sending = status === 'sending';
+
+  // Only promise a discount the store actually has configured.
+  const welcome = siteConfig.discountCodes.find((d) => d.kind === 'percent' && d.value);
 
   return (
     <footer className="mt-24 border-t border-line bg-surface">
@@ -47,32 +56,48 @@ export function Footer() {
           <p className="mt-4 text-sm leading-relaxed text-ink-soft">{siteConfig.description}</p>
 
           <form
-            className="mt-6"
+            className="relative mt-6"
             onSubmit={(e) => {
               e.preventDefault();
-              if (email.trim()) setSubscribed(true);
+              if (!sending) void subscribe(email, honeypot);
             }}
           >
-            <p className="text-sm font-medium text-ink">Join the list — get 10% off</p>
+            <p className="text-sm font-medium text-ink">
+              {welcome ? `Join the list — get ${welcome.value}% off` : 'Join the list'}
+            </p>
             {subscribed ? (
               <p className="mt-3 flex items-center gap-2 text-sm text-success">
-                <Check size={16} /> You’re in! Check your inbox for your code.
+                <Check size={16} />
+                {welcome ? 'You’re in! Check your inbox for your code.' : 'You’re in — welcome aboard!'}
               </p>
             ) : (
-              <div className="mt-3 flex items-center rounded-pill border border-line bg-canvas p-1 focus-within:border-ink">
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder={siteConfig.email ? 'Enter your email' : ''}
-                  className="flex-1 bg-transparent px-4 py-2 text-sm focus:outline-none"
-                  aria-label="Email address"
-                />
-                <button type="submit" className="btn-primary px-5 py-2.5" aria-label="Subscribe">
-                  <ArrowRight size={16} />
-                </button>
-              </div>
+              <>
+                <div className="mt-3 flex items-center rounded-pill border border-line bg-canvas p-1 focus-within:border-ink">
+                  <input
+                    type="email"
+                    required
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    placeholder={siteConfig.email ? 'Enter your email' : ''}
+                    className="flex-1 bg-transparent px-4 py-2 text-sm focus:outline-none"
+                    aria-label="Email address"
+                  />
+                  <HoneypotField value={honeypot} onChange={setHoneypot} />
+                  <button
+                    type="submit"
+                    disabled={sending}
+                    className="btn-primary px-5 py-2.5"
+                    aria-label="Subscribe"
+                  >
+                    {sending ? <Loader2 size={16} className="animate-spin" /> : <ArrowRight size={16} />}
+                  </button>
+                </div>
+                {status === 'error' && (
+                  <p role="alert" className="mt-2 text-xs text-sale">
+                    {error}
+                  </p>
+                )}
+              </>
             )}
           </form>
 
@@ -121,8 +146,13 @@ export function Footer() {
       {/* Bottom bar */}
       <div className="border-t border-line">
         <div className="container-page flex flex-col items-center justify-between gap-4 py-6 md:flex-row">
-          <p className="order-2 text-xs text-ink-muted md:order-1">
-            © {new Date().getFullYear()} {siteConfig.legalName}. {siteConfig.name} is a demo template. All rights reserved.
+          <p className="order-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-ink-muted md:order-1">
+            <span>
+              © {new Date().getFullYear()} {siteConfig.legalName}. {siteConfig.name} is a demo template. All rights reserved.
+            </span>
+            {/* Withdrawing consent has to be as easy as giving it — this
+                renders only when the store actually asks for consent. */}
+            <CookieSettingsLink className="underline underline-offset-2 transition-colors hover:text-ink" />
           </p>
           <div className="order-1 flex items-center gap-5 md:order-2">
             <LocaleSwitcher />

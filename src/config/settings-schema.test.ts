@@ -42,6 +42,59 @@ describe('validateSettings — design & homepage content', () => {
   });
 });
 
+describe('validateSettings — analytics & consent', () => {
+  it('accepts each provider in the catalog with a plausible id', () => {
+    expect(validateSettings({ analytics: { provider: 'none' } })).toEqual([]);
+    expect(validateSettings({ analytics: { provider: 'plausible', siteId: 'my-store.com' } })).toEqual([]);
+    expect(validateSettings({ analytics: { provider: 'ga4', siteId: 'G-ABC123XYZ' } })).toEqual([]);
+    expect(validateSettings({ analytics: { provider: 'umami', siteId: 'a-uuid-here' } })).toEqual([]);
+  });
+
+  it('rejects an unknown provider', () => {
+    expect(validateSettings({ analytics: { provider: 'matomo' } }).join(' ')).toContain('provider');
+  });
+
+  it('catches a GA4 id that is not a measurement id — the commonest setup mistake', () => {
+    expect(validateSettings({ analytics: { provider: 'ga4', siteId: 'UA-12345-1' } }).join(' ')).toContain(
+      'G-XXXXXXXXXX',
+    );
+  });
+
+  it('refuses a script URL that is not https or a same-origin path', () => {
+    // A settings file is injected into every page — a javascript: URL here
+    // would be stored XSS across the whole storefront.
+    expect(
+      validateSettings({ analytics: { provider: 'plausible', siteId: 'x.com', scriptUrl: 'javascript:alert(1)' } }).join(' '),
+    ).toContain('scriptUrl');
+    expect(
+      validateSettings({ analytics: { provider: 'plausible', siteId: 'x.com', scriptUrl: 'http://insecure.example/s.js' } }).join(' '),
+    ).toContain('scriptUrl');
+  });
+
+  it('allows a self-hosted https script and a proxied same-origin path', () => {
+    expect(
+      validateSettings({ analytics: { provider: 'umami', siteId: 'x', scriptUrl: 'https://stats.my-store.com/script.js' } }),
+    ).toEqual([]);
+    expect(
+      validateSettings({ analytics: { provider: 'umami', siteId: 'x', scriptUrl: '/proxy/script.js' } }),
+    ).toEqual([]);
+  });
+
+  it('rejects unknown fields in either group', () => {
+    expect(validateSettings({ analytics: { trackingId: 'x' } }).join(' ')).toContain('Unknown analytics field');
+    expect(validateSettings({ consent: { showBanner: true } }).join(' ')).toContain('Unknown consent field');
+  });
+
+  it('accepts full consent copy and requires enabled to be a boolean', () => {
+    expect(
+      validateSettings({
+        consent: { enabled: true, title: 'Privacy', message: 'We use cookies.', policyHref: '/pages/privacy' },
+      }),
+    ).toEqual([]);
+    expect(validateSettings({ consent: { enabled: 'yes' } }).join(' ')).toContain('true or false');
+  });
+});
+
 describe('starter catalogs stay valid', () => {
   it.each(PRESET_CATALOG.map((p) => [p.key, p.settings] as const))(
     'preset "%s" produces a settings object the API would accept',

@@ -1,5 +1,11 @@
 import type { NextRequest } from 'next/server';
 import {
+  ADMIN_LOGIN_LIMIT,
+  rateLimit,
+  rateLimitPeek,
+  rateLimitReset,
+} from '@/lib/rate-limit';
+import {
   ADMIN_COOKIE,
   createSessionToken,
   timingSafeEqualStr,
@@ -33,42 +39,22 @@ export function writesAllowed(): boolean {
   return process.env.NODE_ENV === 'development';
 }
 
-/* ---- Login rate limiting (per IP, in-memory) ------------------------------
-   Fine for the intended deployment (a single dev server or one node). If you
-   scale the admin to multiple instances, back this with a shared store.     */
-
-const WINDOW_MS = 15 * 60 * 1000;
-const MAX_ATTEMPTS = 5;
-const attempts = new Map<string, { count: number; resetAt: number }>();
-
-function clientIp(req: NextRequest): string {
-  return (
-    req.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    req.headers.get('x-real-ip') ||
-    'local'
-  );
-}
+/* ---- Login rate limiting --------------------------------------------------
+   Backed by the shared per-IP limiter in src/lib/rate-limit.ts, which every
+   public write endpoint uses. Only FAILED attempts are counted here (see
+   the login route), so a legitimate admin is never locked out by working.  */
 
 export function loginBlocked(req: NextRequest): { blocked: boolean; retryAfterS: number } {
-  const entry = attempts.get(clientIp(req));
-  if (!entry || Date.now() > entry.resetAt) return { blocked: false, retryAfterS: 0 };
-  if (entry.count < MAX_ATTEMPTS) return { blocked: false, retryAfterS: 0 };
-  return { blocked: true, retryAfterS: Math.ceil((entry.resetAt - Date.now()) / 1000) };
+  const { ok, retryAfterS } = rateLimitPeek(ADMIN_LOGIN_LIMIT, req);
+  return { blocked: !ok, retryAfterS };
 }
 
 export function recordFailedLogin(req: NextRequest): void {
-  const ip = clientIp(req);
-  const now = Date.now();
-  const entry = attempts.get(ip);
-  if (!entry || now > entry.resetAt) {
-    attempts.set(ip, { count: 1, resetAt: now + WINDOW_MS });
-  } else {
-    entry.count += 1;
-  }
+  rateLimit(ADMIN_LOGIN_LIMIT, req);
 }
 
 export function clearFailedLogins(req: NextRequest): void {
-  attempts.delete(clientIp(req));
+  rateLimitReset(ADMIN_LOGIN_LIMIT, req);
 }
 
 /* ---- Password + session ---------------------------------------------------- */

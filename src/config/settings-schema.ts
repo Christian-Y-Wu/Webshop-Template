@@ -63,6 +63,37 @@ export interface FeatureFlags {
   infiniteScroll: boolean;
 }
 
+/* ---- Measurement & privacy ------------------------------------------------ */
+
+/** Audience-measurement backend. See src/lib/analytics.ts for the senders. */
+export type AnalyticsProvider = 'none' | 'plausible' | 'ga4' | 'umami';
+
+export interface AnalyticsConfig {
+  provider: AnalyticsProvider;
+  /**
+   * The one identifier the chosen provider needs:
+   *   plausible → your domain      (e.g. "your-store.com")
+   *   ga4       → measurement ID   (e.g. "G-XXXXXXXXXX")
+   *   umami     → website ID       (a UUID)
+   */
+  siteId: string;
+  /** Override the script URL — self-hosted instances, or a proxy that survives ad-blockers. */
+  scriptUrl: string;
+}
+
+/**
+ * The cookie banner. Consent is required before analytics loads in the EU and
+ * UK; stores selling only where it isn't can switch the banner off, and then
+ * analytics runs for everyone (see `hasConsent` in src/lib/consent.ts).
+ */
+export interface ConsentConfig {
+  enabled: boolean;
+  title: string;
+  message: string;
+  /** Link shown next to the buttons — your privacy or cookie policy. */
+  policyHref: string;
+}
+
 export interface TrustConfig {
   ratingValue: number;
   /**
@@ -180,6 +211,8 @@ export interface StoreSettings {
   /** Language codes picked from LANGUAGE_CATALOG. */
   languageCodes?: string[];
   trust?: Partial<TrustConfig>;
+  analytics?: Partial<AnalyticsConfig>;
+  consent?: Partial<ConsentConfig>;
   payments?: string[];
   /** Hide the demo catalogue once you've added your own products. */
   hideDemoCatalog?: boolean;
@@ -633,6 +666,45 @@ export const LANGUAGE_CATALOG: LanguageConfig[] = [
   { code: 'es', label: 'Español', flag: '🇪🇸' },
 ];
 
+/** Analytics backends offered in the Admin Studio. */
+export const ANALYTICS_PROVIDER_CATALOG: {
+  value: AnalyticsProvider;
+  label: string;
+  description: string;
+  /** What to type into "Site ID" for this provider. */
+  idLabel: string;
+  idHint: string;
+}[] = [
+  {
+    value: 'none',
+    label: 'None',
+    description: 'No tracking scripts at all. The store stays completely cookie-free.',
+    idLabel: '—',
+    idHint: '',
+  },
+  {
+    value: 'plausible',
+    label: 'Plausible',
+    description: 'Privacy-first, no cookies, EU-hosted. The simplest option to be compliant with.',
+    idLabel: 'Domain',
+    idHint: 'The domain you added in Plausible, e.g. your-store.com (no https://).',
+  },
+  {
+    value: 'ga4',
+    label: 'Google Analytics 4',
+    description: 'The most powerful free option, and the one ad platforms expect. Requires consent in the EU/UK.',
+    idLabel: 'Measurement ID',
+    idHint: 'Found in GA4 → Admin → Data streams. Looks like G-XXXXXXXXXX.',
+  },
+  {
+    value: 'umami',
+    label: 'Umami',
+    description: 'Open-source and self-hostable, cookie-free. Good if you want to own the data outright.',
+    idLabel: 'Website ID',
+    idHint: 'The UUID from your Umami dashboard’s tracking snippet.',
+  },
+];
+
 export const PAYMENT_METHODS = [
   'visa',
   'mastercard',
@@ -657,6 +729,8 @@ const HERO_KEYS = new Set([
 ]);
 const STORY_KEYS = new Set(['eyebrow', 'title', 'text', 'founderName', 'founderRole', 'quote', 'milestones']);
 const NEWSLETTER_KEYS = new Set(['eyebrow', 'heading', 'text', 'buttonLabel', 'successText']);
+const ANALYTICS_PROVIDERS: AnalyticsProvider[] = ANALYTICS_PROVIDER_CATALOG.map((p) => p.value);
+const CONSENT_KEYS = new Set(['enabled', 'title', 'message', 'policyHref']);
 
 function isString(v: unknown): v is string {
   return typeof v === 'string';
@@ -688,7 +762,7 @@ export function validateSettings(input: unknown): string[] {
     'theme', 'fontPreset', 'colorMode', 'accentColor', 'storeMode', 'social', 'announcements',
     'hero', 'story', 'newsletter', 'homeSections',
     'features', 'discountCodes', 'currencyCodes', 'languageCodes', 'trust',
-    'payments', 'hideDemoCatalog',
+    'analytics', 'consent', 'payments', 'hideDemoCatalog',
   ]);
 
   for (const key of Object.keys(s)) {
@@ -851,6 +925,57 @@ export function validateSettings(input: unknown): string[] {
     else {
       for (const [k, v] of Object.entries(trust)) {
         if (!isFiniteNumber(v)) errors.push(`trust.${k} must be a number.`);
+      }
+    }
+  }
+  if (s.analytics !== undefined) {
+    const analytics = s.analytics as Record<string, unknown>;
+    if (typeof analytics !== 'object' || analytics === null || Array.isArray(analytics)) {
+      errors.push('"analytics" must be an object.');
+    } else {
+      for (const key of Object.keys(analytics)) {
+        if (!['provider', 'siteId', 'scriptUrl'].includes(key)) {
+          errors.push(`Unknown analytics field "${key}".`);
+        }
+      }
+      if (
+        analytics.provider !== undefined &&
+        !ANALYTICS_PROVIDERS.includes(analytics.provider as AnalyticsProvider)
+      ) {
+        errors.push(`"analytics.provider" must be one of: ${ANALYTICS_PROVIDERS.join(', ')}.`);
+      }
+      for (const key of ['siteId', 'scriptUrl'] as const) {
+        const v = analytics[key];
+        if (v !== undefined && !isString(v)) errors.push(`analytics.${key} must be a string.`);
+        else if (isString(v) && v.length > 500) errors.push(`analytics.${key} is too long.`);
+      }
+      // A third-party script URL is injected into every page, so only allow
+      // an absolute https:// URL or a same-origin path — never javascript:.
+      if (isString(analytics.scriptUrl) && analytics.scriptUrl) {
+        const url = analytics.scriptUrl.trim();
+        if (!url.startsWith('https://') && !url.startsWith('/')) {
+          errors.push('"analytics.scriptUrl" must be an https:// URL or a path starting with "/".');
+        }
+      }
+      // Catch the commonest setup mistake before it silently records nothing.
+      if (analytics.provider === 'ga4' && isString(analytics.siteId) && analytics.siteId) {
+        if (!/^G-[A-Z0-9]+$/i.test(analytics.siteId.trim())) {
+          errors.push('A GA4 measurement ID looks like "G-XXXXXXXXXX".');
+        }
+      }
+    }
+  }
+  if (s.consent !== undefined) {
+    const consent = s.consent as Record<string, unknown>;
+    if (typeof consent !== 'object' || consent === null || Array.isArray(consent)) {
+      errors.push('"consent" must be an object.');
+    } else {
+      for (const [k, v] of Object.entries(consent)) {
+        if (!CONSENT_KEYS.has(k)) errors.push(`Unknown consent field "${k}".`);
+        else if (k === 'enabled') {
+          if (typeof v !== 'boolean') errors.push('"consent.enabled" must be true or false.');
+        } else if (!isString(v)) errors.push(`consent.${k} must be a string.`);
+        else if (v.length > 2000) errors.push(`consent.${k} is too long.`);
       }
     }
   }

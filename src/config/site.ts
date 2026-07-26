@@ -14,7 +14,9 @@ import storeSettings from './store-settings.json';
 import {
   CURRENCY_CATALOG,
   LANGUAGE_CATALOG,
+  type AnalyticsConfig,
   type ColorModeConfig,
+  type ConsentConfig,
   type FeatureFlags,
   type FontPreset,
   type HeroContent,
@@ -92,6 +94,8 @@ export interface SiteConfig {
   defaultLanguage: string;
   languages: LanguageConfig[];
   trust: TrustConfig;
+  analytics: AnalyticsConfig;
+  consent: ConsentConfig;
   payments: string[];
   hideDemoCatalog: boolean;
 }
@@ -273,6 +277,28 @@ const defaults: SiteConfig = {
     guaranteeDays: 30,
   },
 
+  // ---- Measurement ------------------------------------------------------
+  // Off by default: a template must never ship someone else's tracking ID,
+  // and a store with no analytics needs no cookie banner. Pick a provider in
+  // the Admin Studio → Analytics & privacy, and nothing loads until then.
+  analytics: {
+    provider: 'none',
+    siteId: '',
+    scriptUrl: '',
+  },
+
+  // ---- Cookie consent ---------------------------------------------------
+  // Enabled by default so a store that switches analytics on is compliant in
+  // the same moment. The banner hides itself when there is nothing to consent
+  // to, so leaving this on costs a cookie-free store nothing.
+  consent: {
+    enabled: true,
+    title: 'We value your privacy',
+    message:
+      'We use cookies to keep your cart working and — with your permission — to understand how the store is used. You can change your mind at any time.',
+    policyHref: '/pages/privacy',
+  },
+
   payments: ['visa', 'mastercard', 'amex', 'paypal', 'applepay', 'googlepay', 'shoppay', 'klarna'],
 
   /** Hide the demo catalogue once your own products are in
@@ -330,6 +356,8 @@ export function applyStoreSettings(base: SiteConfig, settings: StoreSettings): S
     homeSections: { ...base.homeSections, ...settings.homeSections },
     features: { ...base.features, ...settings.features },
     trust: { ...base.trust, ...settings.trust },
+    analytics: { ...base.analytics, ...settings.analytics },
+    consent: { ...base.consent, ...settings.consent },
     currencies: pickCurrencies.length ? pickCurrencies : base.currencies,
     languages: pickLanguages.length ? pickLanguages : base.languages,
   };

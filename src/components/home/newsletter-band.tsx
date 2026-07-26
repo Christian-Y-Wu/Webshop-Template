@@ -1,17 +1,24 @@
 'use client';
 
 import { useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, Loader2 } from 'lucide-react';
 import { siteConfig } from '@/config/site';
+import { HoneypotField } from '@/components/ui/honeypot';
 import { MediaImage } from '@/components/ui/media-image';
 import { Reveal } from '@/components/ui/reveal';
+import { useNewsletterSignup } from '@/lib/use-form-post';
 
 export function NewsletterBand() {
   // Copy is configurable (Admin Studio → Homepage → Newsletter band);
   // the section itself toggles via homeSections.newsletter.
   const copy = siteConfig.newsletter;
   const [email, setEmail] = useState('');
-  const [done, setDone] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  // Posts to /api/newsletter — the address is delivered to the store's inbox
+  // or webhook rather than dropped on the floor.
+  const { status, error, subscribe } = useNewsletterSignup('homepage-band');
+  const done = status === 'done';
+  const sending = status === 'sending';
 
   return (
     <section className="container-page mt-20 lg:mt-28">
@@ -34,9 +41,9 @@ export function NewsletterBand() {
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  if (email.trim()) setDone(true);
+                  if (!sending) void subscribe(email, honeypot);
                 }}
-                className="mx-auto mt-8 flex max-w-md items-center rounded-pill bg-white/95 p-1.5"
+                className="relative mx-auto mt-8 flex max-w-md items-center rounded-pill bg-white/95 p-1.5"
               >
                 <input
                   type="email"
@@ -47,11 +54,22 @@ export function NewsletterBand() {
                   className="flex-1 bg-transparent px-5 py-2.5 text-sm text-ink placeholder:text-ink-muted focus:outline-none"
                   aria-label="Email address"
                 />
-                <button type="submit" className="btn bg-ink px-6 py-3 text-canvas hover:bg-accent hover:text-accent-ink">
+                <HoneypotField value={honeypot} onChange={setHoneypot} />
+                <button
+                  type="submit"
+                  disabled={sending}
+                  className="btn bg-ink px-6 py-3 text-canvas hover:bg-accent hover:text-accent-ink"
+                >
                   {copy.buttonLabel}
-                  <ArrowRight size={15} />
+                  {sending ? <Loader2 size={15} className="animate-spin" /> : <ArrowRight size={15} />}
                 </button>
               </form>
+            )}
+
+            {status === 'error' && (
+              <p role="alert" className="mx-auto mt-3 max-w-md text-sm text-white">
+                {error}
+              </p>
             )}
             <p className="mt-4 text-xs text-white/50">No spam, unsubscribe anytime. We respect your privacy.</p>
           </div>

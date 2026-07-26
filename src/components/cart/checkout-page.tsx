@@ -7,6 +7,7 @@ import { useStore } from '@/components/providers/store-provider';
 import { MediaImage } from '@/components/ui/media-image';
 import { PaymentIcons } from '@/components/ui/payment-icons';
 import { siteConfig } from '@/config/site';
+import { analytics } from '@/lib/analytics';
 import { formatMoney } from '@/lib/utils';
 import { findDiscount, applyDiscount } from '@/lib/discounts';
 
@@ -39,6 +40,13 @@ export function CheckoutPageContent() {
   async function handlePay() {
     setLoading(true);
     setPayError(null);
+    // Recorded before the redirect to Stripe: pairing this with `purchase`
+    // on the success page is what makes checkout drop-off measurable.
+    analytics.beginCheckout(
+      total,
+      lines.reduce((sum, l) => sum + l.quantity, 0),
+      appliedDiscount?.code,
+    );
     try {
       const res = await fetch('/api/checkout', {
         method: 'POST',

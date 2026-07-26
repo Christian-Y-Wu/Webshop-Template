@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { Check, Loader2, Plus, Trash2 } from 'lucide-react';
 import {
+  ANALYTICS_PROVIDER_CATALOG,
   CURRENCY_CATALOG,
   FONT_PRESET_CATALOG,
   HOME_SECTION_CATALOG,
@@ -11,7 +12,9 @@ import {
   PRESET_CATALOG,
   STORE_TYPE_CATALOG,
   THEME_CATALOG,
+  type AnalyticsConfig,
   type ColorModeDefault,
+  type ConsentConfig,
   type FontPreset,
   type HeroContent,
   type HomeSections,
@@ -62,13 +65,27 @@ const PAYMENT_LABELS: Record<string, string> = {
 };
 
 /** Build the full, explicit settings object the form edits. */
-function fromConfig(c: AdminConfig): Required<Omit<StoreSettings, 'colorMode' | 'accentColor' | 'hero' | 'story' | 'newsletter' | 'homeSections'>> & {
+function fromConfig(c: AdminConfig): Required<
+  Omit<
+    StoreSettings,
+    | 'colorMode'
+    | 'accentColor'
+    | 'hero'
+    | 'story'
+    | 'newsletter'
+    | 'homeSections'
+    | 'analytics'
+    | 'consent'
+  >
+> & {
   colorMode: { default: ColorModeDefault; showToggle: boolean };
   accentColor: string | null;
   hero: HeroContent;
   story: StoryContent;
   newsletter: NewsletterContent;
   homeSections: HomeSections;
+  analytics: AnalyticsConfig;
+  consent: ConsentConfig;
 } {
   const e = c.effective;
   return {
@@ -104,6 +121,8 @@ function fromConfig(c: AdminConfig): Required<Omit<StoreSettings, 'colorMode' | 
     defaultLanguage: e.defaultLanguage,
     languageCodes: e.languages.map((x) => x.code),
     trust: { ...e.trust },
+    analytics: { ...e.analytics },
+    consent: { ...e.consent },
     payments: [...e.payments],
     hideDemoCatalog: e.hideDemoCatalog,
   };
@@ -132,6 +151,10 @@ export function SettingsForm({
       : config.demoProducts.map((p) => ({ value: p.slug, label: `${p.title} (demo)` }));
     return [...custom, ...demo];
   }, [config, s.hideDemoCatalog]);
+
+  const activeAnalyticsProvider = ANALYTICS_PROVIDER_CATALOG.find(
+    (p) => p.value === s.analytics.provider,
+  );
 
   const save = async () => {
     setSaving(true);
@@ -765,6 +788,101 @@ export function SettingsForm({
             onToggle={(p) => set('payments', toggleIn(s.payments, p))}
           />
         </Field>
+      </Section>
+
+      {/* Analytics & privacy */}
+      <Section
+        id="analytics"
+        title="Analytics & privacy"
+        description="Measure what the store is doing, without breaking cookie law. Nothing loads until you pick a provider here, and once you do, the consent banner appears automatically so the tracker only starts after the visitor agrees."
+      >
+        <Field label="Analytics provider" hint={activeAnalyticsProvider?.description}>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {ANALYTICS_PROVIDER_CATALOG.map((provider) => (
+              <button
+                key={provider.value}
+                type="button"
+                onClick={() => set('analytics', { ...s.analytics, provider: provider.value })}
+                className={`rounded-card border p-3 text-left transition-colors ${
+                  s.analytics.provider === provider.value ? 'border-ink' : 'border-line hover:border-ink/40'
+                }`}
+              >
+                <span className="flex items-center justify-between text-sm font-medium text-ink">
+                  {provider.label}
+                  {s.analytics.provider === provider.value && <Check size={14} className="text-accent" />}
+                </span>
+                <span className="mt-0.5 block text-[11px] leading-snug text-ink-muted">
+                  {provider.description}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Field>
+
+        {s.analytics.provider !== 'none' && (
+          <>
+            <Field
+              label={activeAnalyticsProvider?.idLabel ?? 'Site ID'}
+              hint={activeAnalyticsProvider?.idHint}
+            >
+              <TextInput
+                value={s.analytics.siteId}
+                placeholder={s.analytics.provider === 'ga4' ? 'G-XXXXXXXXXX' : 'your-store.com'}
+                onChange={(e) => set('analytics', { ...s.analytics, siteId: e.target.value })}
+              />
+            </Field>
+            <Field
+              label="Custom script URL"
+              hint="Optional. Point at a self-hosted instance, or proxy the script through your own domain so ad-blockers don’t drop it."
+            >
+              <TextInput
+                value={s.analytics.scriptUrl}
+                placeholder="Leave empty to use the provider’s default"
+                onChange={(e) => set('analytics', { ...s.analytics, scriptUrl: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
+
+        <Field label="Cookie consent banner">
+          <Toggle
+            checked={s.consent.enabled}
+            onChange={(v) => set('consent', { ...s.consent, enabled: v })}
+            label="Ask before loading analytics"
+            description={
+              s.analytics.provider === 'none'
+                ? 'No provider selected, so the banner stays hidden either way — visitors are never asked about cookies you don’t set.'
+                : 'Required if you sell into the EU or UK. Switch off only if you are certain your market doesn’t require prior consent — analytics will then run for every visitor.'
+            }
+          />
+        </Field>
+
+        {s.consent.enabled && s.analytics.provider !== 'none' && (
+          <>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Banner title">
+                <TextInput
+                  value={s.consent.title}
+                  onChange={(e) => set('consent', { ...s.consent, title: e.target.value })}
+                />
+              </Field>
+              <Field label="Privacy policy link">
+                <TextInput
+                  value={s.consent.policyHref}
+                  placeholder="/pages/privacy"
+                  onChange={(e) => set('consent', { ...s.consent, policyHref: e.target.value })}
+                />
+              </Field>
+            </div>
+            <Field label="Banner message">
+              <TextArea
+                rows={3}
+                value={s.consent.message}
+                onChange={(e) => set('consent', { ...s.consent, message: e.target.value })}
+              />
+            </Field>
+          </>
+        )}
       </Section>
 
       {/* SEO & domain */}

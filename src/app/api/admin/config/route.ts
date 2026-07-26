@@ -7,6 +7,11 @@ import { applyStoreSettings, siteDefaults } from '@/config/site';
 import { demoCatalog } from '@/lib/data/products';
 import { collections } from '@/lib/data/collections';
 import type { Product } from '@/lib/types';
+import {
+  emailConfigured,
+  notificationsConfigured,
+  webhookConfigured,
+} from '@/lib/notify';
 import { resolveSiteUrl } from '@/lib/site-url';
 
 /* ==========================================================================
@@ -57,6 +62,14 @@ export async function GET(req: NextRequest) {
           process.env.VERCEL_URL,
       ),
       adminPasswordLength: (process.env.ADMIN_PASSWORD ?? '').length,
+      // Whether contact-form and newsletter submissions have anywhere to go.
+      // Surfaced in the Launch Checklist — a live store whose contact form
+      // drops messages is the kind of thing you find out about too late.
+      notificationsConfigured: notificationsConfigured(),
+      notificationChannels: [
+        emailConfigured() ? 'email' : null,
+        webhookConfigured() ? 'webhook' : null,
+      ].filter((c): c is string => c !== null),
     },
   });
 }

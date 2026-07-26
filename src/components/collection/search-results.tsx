@@ -1,9 +1,10 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { products } from '@/lib/data/products';
+import { analytics } from '@/lib/analytics';
 import { searchProducts } from '@/lib/search';
 import { ProductGrid } from '@/components/product/product-grid';
 import { Breadcrumbs } from '@/components/ui/breadcrumbs';
@@ -14,6 +15,16 @@ export function SearchResults() {
   const [query, setQuery] = useState(initial);
 
   const results = useMemo(() => searchProducts(query), [query]);
+
+  // Debounced: the results update on every keystroke, but "what people search
+  // for" is only meaningful once they stop typing. Searches that find nothing
+  // are the valuable ones — they're the products you don't stock yet.
+  useEffect(() => {
+    const term = query.trim();
+    if (term.length < 2) return;
+    const timer = setTimeout(() => analytics.search(term, results.length), 800);
+    return () => clearTimeout(timer);
+  }, [query, results.length]);
 
   const bestSellers = products.filter((p) => p.bestSeller).slice(0, 4);
 

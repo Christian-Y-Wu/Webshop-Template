@@ -2,10 +2,12 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Gift, MessageCircle, ShoppingBag, X } from 'lucide-react';
+import { Check, Gift, Loader2, MessageCircle, ShoppingBag, X } from 'lucide-react';
 import { siteConfig } from '@/config/site';
+import { HoneypotField } from '@/components/ui/honeypot';
 import { MediaImage } from '@/components/ui/media-image';
 import { useUI } from '@/components/providers/ui-provider';
+import { useNewsletterSignup } from '@/lib/use-form-post';
 import { cn } from '@/lib/utils';
 
 const NEWSLETTER_COOLDOWN_KEY = 'aura:nl-dismissed-until';
@@ -19,7 +21,15 @@ function startNewsletterCooldown() {
 export function NewsletterPopup() {
   const { overlay, quickView, newsletterOpen, setNewsletterOpen } = useUI();
   const [email, setEmail] = useState('');
-  const [done, setDone] = useState(false);
+  const [honeypot, setHoneypot] = useState('');
+  const { status, error, discountCode, subscribe } = useNewsletterSignup('welcome-popup');
+  const done = status === 'done';
+  const sending = status === 'sending';
+
+  // The offer headline and the revealed code both come from the store's
+  // discount list, so editing WELCOME10 in the Admin Studio can never leave
+  // the popup promising a code that doesn't exist.
+  const welcome = siteConfig.discountCodes.find((d) => d.kind === 'percent' && d.value);
 
   // Read live inside the retry closure below, so the popup doesn't need to
   // restart its 6s timer (and forget it already waited) every time some
@@ -83,23 +93,35 @@ export function NewsletterPopup() {
               </div>
               <div className="p-8">
                 <span className="badge bg-accent-soft text-accent">Welcome offer</span>
-                <h2 className="mt-4 font-serif text-3xl leading-tight">Enjoy 10% off your first order</h2>
+                <h2 className="mt-4 font-serif text-3xl leading-tight">
+                  {welcome
+                    ? `Enjoy ${welcome.value}% off your first order`
+                    : 'Join the list, hear it first'}
+                </h2>
                 <p className="mt-2 text-sm text-ink-soft">
                   Join our list for early access to new arrivals, private sales and stories from the studio.
                 </p>
                 {done ? (
                   <p className="mt-6 flex items-center gap-2 rounded-xl bg-success/10 px-4 py-3 text-sm text-success">
-                    <Check size={16} /> Your code <strong>WELCOME10</strong> is on its way!
+                    <Check size={16} />
+                    {discountCode ? (
+                      <span>
+                        Your code <strong>{discountCode}</strong> is on its way!
+                      </span>
+                    ) : (
+                      <span>You’re on the list — welcome aboard!</span>
+                    )}
                   </p>
                 ) : (
                   <form
-                    className="mt-6 space-y-3"
-                    onSubmit={(e) => {
+                    className="relative mt-6 space-y-3"
+                    onSubmit={async (e) => {
                       e.preventDefault();
-                      if (email.trim()) {
-                        setDone(true);
-                        startNewsletterCooldown();
-                      }
+                      if (sending) return;
+                      // Only start the 7-day cooldown once the address is
+                      // actually recorded — a failed submit should still be
+                      // able to try again on the next visit.
+                      if (await subscribe(email, honeypot)) startNewsletterCooldown();
                     }}
                   >
                     <input
@@ -110,11 +132,18 @@ export function NewsletterPopup() {
                       placeholder="Enter your email"
                       className="input"
                     />
-                    <button type="submit" className="btn-accent w-full">
-                      Reveal my code
+                    <HoneypotField value={honeypot} onChange={setHoneypot} />
+                    {status === 'error' && (
+                      <p role="alert" className="text-xs text-sale">
+                        {error}
+                      </p>
+                    )}
+                    <button type="submit" disabled={sending} className="btn-accent w-full">
+                      {sending && <Loader2 size={15} className="animate-spin" />}
+                      {sending ? 'Just a moment…' : welcome ? 'Reveal my code' : 'Sign me up'}
                     </button>
                     <button type="button" onClick={dismiss} className="w-full text-center text-xs text-ink-muted hover:text-ink">
-                      No thanks, I’ll pay full price
+                      {welcome ? 'No thanks, I’ll pay full price' : 'No thanks'}
                     </button>
                   </form>
                 )}

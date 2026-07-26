@@ -92,6 +92,57 @@ cross-references with a "did you mean…" suggestion.
 
 Swap to the live key **in your host's environment variables** on launch day.
 
+## Step 4.5 — Make the forms reach you (5 min)
+
+The contact form and the newsletter sign-ups are real: they post to
+`/api/contact` and `/api/newsletter`. Until you connect a channel they run in
+demo mode — submissions are logged to your terminal and nothing is delivered.
+**Do this before you take real customers**, or their messages disappear.
+
+Pick either (or both):
+
+**Email — the fast route.** Sign up at [resend.com](https://resend.com), create
+an API key, and add to `.env.local`:
+
+```bash
+RESEND_API_KEY=re_…
+CONTACT_TO_EMAIL=you@your-store.com
+```
+
+On a brand-new Resend account the default sender can only deliver to your own
+address — plenty for testing. Verify your domain in Resend and set
+`CONTACT_FROM_EMAIL=hello@your-store.com` before launch.
+
+**Webhook — the flexible route.** Any URL that accepts a JSON POST:
+
+```bash
+NOTIFY_WEBHOOK_URL=https://hooks.zapier.com/…
+```
+
+A Zapier or Make scenario can drop contact messages into Slack and newsletter
+addresses into a Google Sheet or Mailchimp, with no code.
+
+Restart `npm run dev`, send yourself a test message from `/pages/contact`, and
+confirm it arrives. Remember to add the same variables to your host's
+environment on deploy — `.env.local` is never committed.
+
+## Step 4.6 — Analytics & the cookie banner (5 min)
+
+In **Admin Studio → Analytics & privacy**, pick a provider:
+
+- **Plausible** — cookie-free and EU-hosted. The least paperwork.
+- **Google Analytics 4** — free and the most powerful; needs consent in the EU/UK.
+- **Umami** — open-source, self-hostable, cookie-free.
+
+Paste the single ID it asks for (your domain, a `G-…` measurement ID, or a
+UUID) and save. The store then reports the full funnel — product views, cart
+adds, checkout starts, purchases and search terms — with no further wiring.
+
+The cookie banner switches itself on at the same moment, and no analytics
+script loads until a visitor accepts. Leave it on if you sell anywhere in the
+EU or UK. If you pick no provider, the store sets no tracking cookies and
+shows no banner at all.
+
 ## Step 5 — Deploy (10 min)
 
 The template deploys anywhere Next.js runs. On Vercel:
@@ -100,6 +151,8 @@ The template deploys anywhere Next.js runs. On Vercel:
 2. **Import** the repo in Vercel — no build settings needed.
 3. Add env vars in Vercel → Settings → Environment Variables:
    - `STRIPE_SECRET_KEY` (when ready for real payments)
+   - `RESEND_API_KEY` + `CONTACT_TO_EMAIL`, and/or `NOTIFY_WEBHOOK_URL` —
+     without these the live contact form silently drops customer messages
    - `NEXT_PUBLIC_SITE_URL` (once you attach a custom domain)
    - `ADMIN_PASSWORD` — **optional**; if set, `/admin` works as a read-only
      status/checklist page. Leave unset to disable admin entirely in prod.

@@ -22,6 +22,7 @@ import { Price } from '@/components/ui/price';
 import { StarRating } from '@/components/ui/star-rating';
 import { PaymentIcons } from '@/components/ui/payment-icons';
 import { siteConfig } from '@/config/site';
+import { analytics } from '@/lib/analytics';
 import { cn, compactNumber, discountPercent } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 
@@ -36,6 +37,7 @@ export function ProductBuyBox({ product }: { product: Product }) {
 
   useEffect(() => {
     addRecentlyViewed(product.id);
+    analytics.viewItem(product);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [product.id]);
 

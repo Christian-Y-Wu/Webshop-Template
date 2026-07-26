@@ -9,6 +9,8 @@ import { SearchOverlay } from '@/components/layout/search-overlay';
 import { useIsAdminRoute } from '@/components/layout/site-chrome';
 import { QuickView } from '@/components/product/quick-view';
 import { Toaster } from '@/components/ui/toaster';
+import { AnalyticsScripts } from '@/components/analytics/analytics-scripts';
+import { CookieConsent } from '@/components/marketing/cookie-consent';
 import { NewsletterPopup, RecentlyPurchasedPopup, LiveChatButton } from '@/components/marketing/popups';
 
 /**
@@ -38,6 +40,10 @@ export function Providers({ children }: { children: React.ReactNode }) {
               <NewsletterPopup />
               <RecentlyPurchasedPopup />
               <LiveChatButton />
+              {/* Consent first, then the scripts it gates — the loader only
+                  mounts a tracker once the banner records a yes. */}
+              <CookieConsent />
+              <AnalyticsScripts />
             </>
           )}
         </UIProvider>

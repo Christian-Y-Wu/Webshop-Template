@@ -55,6 +55,38 @@ platform's customer accounts). The rest of the account UI only consumes
   haven't fulfilled yet — always confirm amounts in the Stripe dashboard
   before shipping goods.
 
+## Public forms (`/api/contact`, `/api/newsletter`)
+
+Anything a stranger can POST to is treated as hostile input:
+
+| Property | How |
+| --- | --- |
+| **Rate limiting** | Per-IP fixed windows via the shared limiter in `src/lib/rate-limit.ts` — 5 contact messages / 10 min, 10 sign-ups / 10 min. The same module backs admin login. |
+| **Same-origin** | A cross-origin `Origin` header is rejected. A *missing* one is allowed (non-browser clients omit it), and the rate limiter still applies. |
+| **Input hygiene** | Every field is trimmed, length-capped and stripped of control characters before it reaches an email provider — CR/LF removal is what stops header injection. |
+| **Spam trap** | An invisible honeypot field; submissions that fill it get a normal-looking success response and are discarded, so a spammer learns nothing. |
+| **Output escaping** | Submitted text is HTML-escaped before being rendered into the notification email. |
+| **Fail closed, honestly** | If a delivery channel is configured but every attempt fails, the API returns an error and the form says so instead of claiming the message was sent. |
+| **No secrets to the client** | Provider keys live only in server env; the browser never sees where mail goes. |
+
+**Known limitation:** rate-limit counters are in-memory and per-instance, and
+`x-forwarded-for` is spoofable. This blunts casual abuse and accidental
+floods — it is not an authentication boundary. Back it with a shared store
+(Vercel KV, Upstash) if you scale to multiple instances or come under
+deliberate attack.
+
+## Tracking & consent
+
+- No third-party analytics script is requested until the visitor consents;
+  the loader in `src/components/analytics/analytics-scripts.tsx` renders
+  nothing before that.
+- The consent record lives in `localStorage`, not a cookie, so it is never
+  transmitted to anyone.
+- A custom `analytics.scriptUrl` is validated to be `https://` or a
+  same-origin path, so a bad settings file can't inject a `javascript:` URL
+  into every page.
+- With no provider configured the store sets no tracking cookies at all.
+
 ## Platform headers
 
 `next.config.mjs` sends on every response:

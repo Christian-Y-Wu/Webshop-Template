@@ -28,12 +28,26 @@ automatically — prefer working there). Details for every item are in the
 - [ ] Discount codes reviewed (WELCOME10 / FREESHIP ship enabled)
 - [ ] Live key set in the host's env vars on launch day
 
+## Customer messages
+
+- [ ] `RESEND_API_KEY` + `CONTACT_TO_EMAIL` set, and/or `NOTIFY_WEBHOOK_URL`
+- [ ] Test message sent from the live contact form and received
+- [ ] Reply from your inbox goes back to the customer (check `Reply-To`)
+- [ ] Newsletter sign-ups land somewhere you'll actually use them
+
+> Without a channel configured, submissions are logged server-side only —
+> the form looks like it worked and the message is lost.
+
 ## SEO & social
 
 - [ ] Custom domain attached; `NEXT_PUBLIC_SITE_URL` set
 - [ ] Social profile links point at your real accounts
 - [ ] Share preview checked (OG card renders your brand)
 - [ ] Domain verified in Google Search Console, `/sitemap.xml` submitted
+- [ ] Analytics provider chosen and its ID pasted in (Admin → Analytics & privacy)
+- [ ] First visits confirmed in the analytics dashboard
+- [ ] Cookie banner left on if you sell into the EU/UK
+- [ ] Privacy policy link in the banner points at a page you've actually written
 
 ## Security & go-live
 

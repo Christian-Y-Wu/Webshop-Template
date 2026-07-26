@@ -58,6 +58,9 @@ outgrow the template; you just add products and change one line.
 - **Zero image assets required** — a deterministic "studio gradient" placeholder system ([`MediaImage`](src/components/ui/media-image.tsx)) makes a fresh install look complete. Drop in real photos any time.
 - **Commerce state** — cart, wishlist, compare, recently-viewed, save-for-later, currency & locale — all persisted to `localStorage`.
 - **Real checkout** — Stripe Checkout, working discount codes, a demo-mode fallback when no key is configured (see [Taking payments](#-taking-payments)).
+- **Forms that actually deliver** — the contact form and every newsletter sign-up post to real API routes and arrive by email (Resend) or a JSON webhook (Zapier, Slack, a spreadsheet, your CRM). Rate-limited, honeypot-protected, same-origin checked. See [Receiving customer messages](#-receiving-customer-messages).
+- **Analytics with consent built in** — Plausible, GA4 or Umami, chosen in the studio, plus the standard ecommerce funnel (`view_item` → `add_to_cart` → `begin_checkout` → `purchase`, and search terms). Nothing loads until the visitor agrees.
+- **GDPR cookie banner** — granular categories, reject as easy as accept, re-openable from the footer. Hides itself entirely when the store sets no tracking cookies.
 - **Conversion features** — slide-out cart, free-shipping progress bar, quick add, quick view, sticky add-to-cart, countdown timers, gift wrapping, newsletter popup and social-proof toasts that never stack or overlap, live-chat widget.
 - **Typo-tolerant search** — ranked, fuzzy product search (Fuse.js), not just plain substring matching.
 - **Internationalization** — currency + language switcher, complete UI dictionaries for English, Danish, German, French and Spanish, graceful fallback, localized pricing, `<html lang>`/RTL aware.
@@ -283,6 +286,84 @@ never used to move real money.
 
 ---
 
+## 📬 Receiving customer messages
+
+The contact form and all three newsletter sign-ups (homepage band, footer,
+welcome popup) post to `/api/contact` and `/api/newsletter`. Configure **at
+least one** delivery channel before launch — the Admin Studio's launch
+checklist flags this under *Customer messages* until you do.
+
+**Option A — email (simplest).** Create a free [Resend](https://resend.com)
+account, make an API key, then in `.env.local` (and your host's env vars):
+
+```bash
+RESEND_API_KEY=re_…
+CONTACT_TO_EMAIL=you@your-store.com
+# CONTACT_FROM_EMAIL=hello@your-store.com   # after verifying your domain
+```
+
+Replies in your inbox go straight back to the customer — the sender's address
+is set as `Reply-To`.
+
+**Option B — a webhook.** One JSON POST to anything: Zapier, Make, n8n, Slack,
+Discord, a Google Sheet, your CRM.
+
+```bash
+NOTIFY_WEBHOOK_URL=https://hooks.zapier.com/…
+# NOTIFY_WEBHOOK_SECRET=…   # sent as X-Webhook-Secret so you can verify it
+```
+
+The payload carries both `fields` (labelled and ordered, for humans) and
+`data` (a flat object, for mapping onto spreadsheet columns), plus a `text`
+key that Slack and Discord render directly.
+
+Both can run at once — e.g. email for contact messages, a spreadsheet for the
+mailing list. With **neither** configured the store is in demo mode:
+submissions are validated and logged to the server console, and the storefront
+still shows its normal confirmation, but nothing is delivered.
+
+Every submission is rate-limited per IP, checked for same origin, capped in
+length, stripped of control characters, and screened by an invisible honeypot
+field ([`src/lib/form-submission.ts`](src/lib/form-submission.ts)).
+
+---
+
+## 📈 Analytics & cookie consent
+
+Choose a provider in **Admin Studio → Analytics & privacy** — Plausible, GA4 or
+Umami — and paste the one ID it needs. Nothing is stored in `.env`; it's a
+setting, so it travels with `store-settings.json` to your next store.
+
+The storefront emits a standard ecommerce funnel out of the box:
+
+| Event | Fired when |
+| --- | --- |
+| `view_item` | a product page is opened |
+| `add_to_cart` / `remove_from_cart` | the cart changes, from anywhere |
+| `view_cart` | the cart page is reached with items in it |
+| `begin_checkout` | the Pay button is pressed |
+| `purchase` | the success page loads (total comes from Stripe, not the client) |
+| `search` | a search settles (debounced) — including zero-result terms |
+| `newsletter_signup` | any of the three sign-up forms succeeds |
+
+**Consent comes first.** No third-party script is requested until the visitor
+accepts, which is the part most cookie banners get wrong. The banner offers
+*Accept all*, *Reject optional* and per-category *Customise*, with reject given
+equal weight — anything less isn't valid consent under GDPR. Dismissing the
+banner records a rejection rather than leaving it ambiguous, and the footer's
+*Cookie settings* link lets a visitor change their mind.
+
+With no analytics provider selected, the store sets no tracking cookies at all
+and the banner never appears. Stores selling only where prior consent isn't
+required can turn the banner off in the studio; analytics then runs for
+everyone. Both the provider choice and that switch are reported in the launch
+checklist.
+
+Add `analytics.scriptUrl` to point at a self-hosted Plausible/Umami, or to
+proxy the script through your own domain so ad-blockers don't drop it.
+
+---
+
 ## 🧩 Connecting a real backend
 
 Product data is still static (this is a **frontend template**) — to go live with a real catalogue:
@@ -290,7 +371,7 @@ Product data is still static (this is a **frontend template**) — to go live wi
 - Replace the functions in [`src/lib/data/products.ts`](src/lib/data/products.ts) / `collections.ts` with fetches to **Shopify Storefront API**, Medusa, Swell, BigCommerce, etc.
 - Extend [`src/app/api/checkout/route.ts`](src/app/api/checkout/route.ts) to price line items from that backend instead of trusting the client cart.
 - Swap the demo customer auth in [`src/components/providers/auth-provider.tsx`](src/components/providers/auth-provider.tsx) for Auth.js, Clerk, Supabase Auth or your platform's customer accounts — the account UI already consumes its `user / login / register / logout` interface.
-- Hook the newsletter/contact forms to your ESP (Klaviyo, Mailchimp…).
+- Push newsletter sign-ups into your ESP (Klaviyo, Mailchimp…) by adding a channel to [`src/lib/notify.ts`](src/lib/notify.ts) — or just point `NOTIFY_WEBHOOK_URL` at an automation that does it. See [Receiving customer messages](#-receiving-customer-messages).
 
 The `CartLine` / `Product` types in [`src/lib/types.ts`](src/lib/types.ts) are the contract to map against.
 

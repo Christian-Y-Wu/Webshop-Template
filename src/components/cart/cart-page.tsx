@@ -1,7 +1,7 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Gift, Lock, Minus, Plus, ShoppingBag, Tag, Trash2, Undo2 } from 'lucide-react';
 import { useStore } from '@/components/providers/store-provider';
 import { MediaImage } from '@/components/ui/media-image';
@@ -11,6 +11,7 @@ import { PaymentIcons } from '@/components/ui/payment-icons';
 import { ProductRail } from '@/components/product/product-rail';
 import { products } from '@/lib/data/products';
 import { siteConfig } from '@/config/site';
+import { analytics } from '@/lib/analytics';
 import { formatMoney } from '@/lib/utils';
 
 export function CartPageContent() {
@@ -26,6 +27,18 @@ export function CartPageContent() {
     hydrated,
   } = useStore();
   const [code, setCode] = useState('');
+
+  // Recorded once per visit to the cart, after rehydration — before that the
+  // cart is empty and the event would report a value of zero for everyone.
+  const cartViewed = useRef(false);
+  useEffect(() => {
+    if (!hydrated || cartViewed.current || lines.length === 0) return;
+    cartViewed.current = true;
+    analytics.viewCart(
+      subtotal,
+      lines.reduce((sum, l) => sum + l.quantity, 0),
+    );
+  }, [hydrated, lines, subtotal]);
 
   const giftWrapTotal = lines.filter((l) => l.giftWrap).length * siteConfig.giftWrapPrice;
   const recommendations = products.filter((p) => p.bestSeller).slice(0, 8);

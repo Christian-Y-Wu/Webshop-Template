@@ -145,6 +145,32 @@ function buildGroups(c: AdminConfig): Group[] {
       ],
     },
     {
+      title: 'Customer messages',
+      items: [
+        {
+          id: 'inbox',
+          label: 'Contact form reaches you',
+          detail: c.meta.notificationsConfigured
+            ? `Delivering via ${c.meta.notificationChannels.join(' + ')}. Send yourself a test message to confirm.`
+            : 'Set RESEND_API_KEY + CONTACT_TO_EMAIL (or NOTIFY_WEBHOOK_URL) in your host’s environment. Until you do, the contact form and newsletter sign-ups are only logged server-side — customer messages will be lost.',
+          done: c.meta.notificationsConfigured,
+        },
+        {
+          id: 'test-message',
+          label: 'Test message received',
+          detail: 'Submit the contact form on the live site and confirm it lands in your inbox — including that Reply goes back to the customer.',
+          href: '/pages/contact',
+          external: true,
+        },
+        {
+          id: 'newsletter-list',
+          label: 'Newsletter addresses are being kept',
+          detail: 'Sign-ups arrive through the same channel. Point the webhook at a spreadsheet or your email tool so the list builds itself.',
+          done: c.meta.notificationsConfigured,
+        },
+      ],
+    },
+    {
       title: 'SEO & social',
       items: [
         {
@@ -172,6 +198,28 @@ function buildGroups(c: AdminConfig): Group[] {
           id: 'search-console',
           label: 'Submitted to Google Search Console',
           detail: 'Verify the domain and submit /sitemap.xml so indexing starts on day one.',
+        },
+        {
+          id: 'analytics',
+          label: 'Analytics connected',
+          detail:
+            e.analytics.provider === 'none'
+              ? 'Pick a provider so you can see what visitors actually do. Plausible is the least-effort privacy-compliant option; GA4 is free and the most powerful.'
+              : `Using ${e.analytics.provider}. Confirm your first visits are showing up in its dashboard.`,
+          done: e.analytics.provider !== 'none' && e.analytics.siteId.trim().length > 0,
+          href: '/admin#analytics',
+        },
+        {
+          id: 'consent',
+          label: 'Cookie consent decided',
+          detail:
+            e.analytics.provider === 'none'
+              ? 'No tracking configured, so no banner is shown and nothing is required of you.'
+              : e.consent.enabled
+                ? 'The banner is on — analytics loads only after a visitor agrees. Check the privacy policy link points somewhere real.'
+                : 'The banner is OFF and analytics runs for every visitor. That is only lawful if you sell nowhere that requires prior consent (the EU and UK both do).',
+          done: e.analytics.provider === 'none' || e.consent.enabled,
+          href: '/admin#analytics',
         },
       ],
     },

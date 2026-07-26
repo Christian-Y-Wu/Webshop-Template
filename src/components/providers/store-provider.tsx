@@ -2,6 +2,7 @@
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import { siteConfig, type CurrencyConfig } from '@/config/site';
+import { analytics } from '@/lib/analytics';
 import { translate, type TranslationKey } from '@/lib/i18n/dictionaries';
 import type { CartLine, Product } from '@/lib/types';
 
@@ -140,6 +141,10 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
   const addLine = (input: AddLineInput) => {
     const { product, color, size, quantity = 1, giftWrap = false } = input;
     const id = lineId(product.id, color, size);
+    // The cart is the one place that sees every add, from the product page,
+    // quick view, rails and bundles alike — so the funnel event belongs here
+    // rather than repeated in each of those components.
+    analytics.addToCart(product, quantity);
     setLines((prev) => {
       const existing = prev.find((l) => l.id === id);
       if (existing) {
@@ -167,7 +172,20 @@ export function StoreProvider({ children }: { children: React.ReactNode }) {
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, quantity } : l)));
   };
 
-  const removeLine = (id: string) => setLines((prev) => prev.filter((l) => l.id !== id));
+  const removeLine = (id: string) => {
+    // Read before updating, not inside the updater: React may invoke an
+    // updater twice in StrictMode, which would double-count the event.
+    const line = lines.find((l) => l.id === id);
+    if (line) {
+      analytics.removeFromCart(
+        // `line.id` is the cart-line key (product + colour + size); the
+        // product id is what an analytics report needs.
+        { id: line.productId, slug: line.slug, title: line.title, price: line.price },
+        line.quantity,
+      );
+    }
+    setLines((prev) => prev.filter((l) => l.id !== id));
+  };
 
   const toggleGiftWrap = (id: string, value: boolean) =>
     setLines((prev) => prev.map((l) => (l.id === id ? { ...l, giftWrap: value } : l)));

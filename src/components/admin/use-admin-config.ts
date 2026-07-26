@@ -22,6 +22,10 @@ export interface AdminConfig {
     siteUrl: string;
     siteUrlFromEnv: boolean;
     adminPasswordLength: number;
+    /** True when contact/newsletter submissions reach an inbox or webhook. */
+    notificationsConfigured: boolean;
+    /** Which of those channels are live — e.g. ['email'] or ['email','webhook']. */
+    notificationChannels: string[];
   };
 }
 

@@ -40,7 +40,8 @@ export default async function CheckoutSuccessPage({
 
   return (
     <div className="container-page py-24 text-center">
-      <ClearCartOnMount />
+      {/* Also records the `purchase` analytics event — see the component. */}
+      <ClearCartOnMount transactionId={session?.id} value={total ?? undefined} />
       <div className="mx-auto grid h-16 w-16 place-items-center rounded-full bg-success/10 text-success">
         <CheckCircle2 size={32} />
       </div>
