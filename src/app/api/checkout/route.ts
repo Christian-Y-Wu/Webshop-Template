@@ -1,47 +1,36 @@
 import { NextRequest, NextResponse } from 'next/server';
-import Stripe from 'stripe';
 import { siteConfig } from '@/config/site';
-import { toStripeAmount } from '@/lib/stripe-currency';
+import { computeTotals } from '@/lib/order-totals';
+import { startCheckout, type OrderLine } from '@/lib/payments';
 
 /* ==========================================================================
-   POST /api/checkout — creates a real Stripe Checkout Session.
+   POST /api/checkout — hand the order to whichever payment provider the store
+   has configured (Admin Studio → Payments & checkout).
 
-   This is a frontend template (see README "Connecting a real backend"): cart
-   line prices are trusted from the client because there's no order backend
-   yet. The one thing we do NOT trust from the client is the discount code —
-   that's re-validated here against siteConfig.discountCodes before a Stripe
-   coupon is applied, so a tampered request can't grant a discount that
-   doesn't exist.
+   The route knows nothing about Stripe, PayPal or Mollie: it validates the
+   cart, recomputes the money server-side, and calls `startCheckout`. Changing
+   provider is a setting; see src/lib/payments/index.ts.
 
-   Always charges in siteConfig.defaultCurrency, never the shopper's display
-   currency — the multi-currency `rate` field is explicitly illustrative
-   (see src/config/site.ts), so it must never be used to move real money.
+   What is trusted from the client: the titles and quantities in the cart.
+   What is NOT: shipping, tax, the discount, or the total. Those are all
+   recomputed here from the store's own settings, so a tampered request cannot
+   invent a discount or pay less than the listed price.
 
-   Returns `{ error: 'not_configured' }` (not an HTTP error) when
-   STRIPE_SECRET_KEY is unset, so the checkout UI can show a clear demo-mode
-   message instead of a broken "Pay" button.
+   Line prices are still taken from the client — this is a frontend template
+   with no order backend to look them up in (see README, "Connecting a real
+   backend"). Wiring `lines` to a server-side product lookup is the one change
+   that makes this route fully authoritative.
    ========================================================================== */
 
-interface CheckoutLine {
-  title: string;
-  price: number;
-  quantity: number;
-}
-
-/* Sanity caps on client-supplied values. Prices are trusted from the client
-   for now (frontend template — see the note above), but they should at least
-   be shaped like a real order so a malformed request can't create absurd
-   Stripe sessions. */
 const MAX_LINES = 100;
 const MAX_QUANTITY = 99;
 const MAX_UNIT_PRICE = 100_000;
-const MAX_EXTRA = 10_000; // shipping / tax caps
 
-function sanitizeLines(input: unknown): CheckoutLine[] {
+function sanitizeLines(input: unknown): OrderLine[] {
   if (!Array.isArray(input)) return [];
   return input
     .slice(0, MAX_LINES)
-    .map((raw): CheckoutLine | null => {
+    .map((raw): OrderLine | null => {
       const line = raw as Record<string, unknown>;
       const title = typeof line?.title === 'string' ? line.title.slice(0, 200) : '';
       const price = typeof line?.price === 'number' && Number.isFinite(line.price) ? line.price : 0;
@@ -52,86 +41,61 @@ function sanitizeLines(input: unknown): CheckoutLine[] {
       }
       return { title, price, quantity };
     })
-    .filter((l): l is CheckoutLine => l !== null);
+    .filter((l): l is OrderLine => l !== null);
 }
 
 export async function POST(req: NextRequest) {
-  const secretKey = process.env.STRIPE_SECRET_KEY;
-  if (!secretKey) {
-    return NextResponse.json({ error: 'not_configured' });
-  }
-
   const body = await req.json().catch(() => null);
   const lines = sanitizeLines(body?.lines);
   if (lines.length === 0) {
     return NextResponse.json({ error: 'empty_cart' }, { status: 400 });
   }
 
-  const currencyCode = siteConfig.defaultCurrency.toLowerCase();
-  const toUnitAmount = (amount: number) => toStripeAmount(amount, currencyCode);
+  const totals = computeTotals(
+    lines,
+    typeof body?.discountCode === 'string' ? body.discountCode : undefined,
+  );
 
-  const stripe = new Stripe(secretKey);
+  const email =
+    typeof body?.customerEmail === 'string' &&
+    body.customerEmail.includes('@') &&
+    body.customerEmail.length <= 254
+      ? body.customerEmail
+      : undefined;
 
-  const lineItems: Stripe.Checkout.SessionCreateParams.LineItem[] = lines.map((line) => ({
-    quantity: line.quantity,
-    price_data: {
-      currency: currencyCode,
-      unit_amount: toUnitAmount(line.price),
-      product_data: { name: line.title },
-    },
-  }));
+  const outcome = await startCheckout({
+    lines,
+    ...totals,
+    customerEmail: email,
+    origin: req.nextUrl.origin,
+  });
 
-  const extra = (value: unknown) =>
-    typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= MAX_EXTRA
-      ? value
-      : 0;
+  switch (outcome.kind) {
+    case 'redirect':
+      return NextResponse.json({ url: outcome.url });
 
-  const shipping = extra(body.shipping);
-  if (shipping > 0) {
-    lineItems.push({
-      quantity: 1,
-      price_data: { currency: currencyCode, unit_amount: toUnitAmount(shipping), product_data: { name: 'Shipping' } },
-    });
-  }
-  const tax = extra(body.tax);
-  if (tax > 0) {
-    lineItems.push({
-      quantity: 1,
-      price_data: { currency: currencyCode, unit_amount: toUnitAmount(tax), product_data: { name: 'Estimated tax' } },
-    });
-  }
-
-  let discounts: Stripe.Checkout.SessionCreateParams.Discount[] | undefined;
-  if (typeof body.discountCode === 'string' && body.discountCode) {
-    const discount = siteConfig.discountCodes.find(
-      (d) => d.code.toLowerCase() === body.discountCode.toLowerCase(),
-    );
-    if (discount?.kind === 'percent' && discount.value) {
-      const coupon = await stripe.coupons.create({
-        percent_off: discount.value,
-        duration: 'once',
-        name: discount.code,
+    case 'placed':
+      return NextResponse.json({
+        placed: true,
+        reference: outcome.reference,
+        instructions: outcome.instructions,
+        // False means nobody was emailed — the studio's Launch Checklist says
+        // the same thing, but the buyer's confirmation shouldn't imply it went
+        // somewhere it didn't.
+        delivered: outcome.delivered,
       });
-      discounts = [{ coupon: coupon.id }];
-    }
-  }
 
-  const origin = req.nextUrl.origin;
+    case 'unavailable':
+      return NextResponse.json({
+        error: 'not_configured',
+        reason: outcome.reason,
+        provider: outcome.provider,
+        missing: outcome.missing,
+        currency: siteConfig.defaultCurrency,
+      });
 
-  try {
-    const session = await stripe.checkout.sessions.create({
-      mode: 'payment',
-      line_items: lineItems,
-      discounts,
-      customer_email:
-        typeof body.customerEmail === 'string' && body.customerEmail.includes('@') && body.customerEmail.length <= 254
-          ? body.customerEmail
-          : undefined,
-      success_url: `${origin}/checkout/success?session_id={CHECKOUT_SESSION_ID}`,
-      cancel_url: `${origin}/checkout`,
-    });
-    return NextResponse.json({ url: session.url });
-  } catch {
-    return NextResponse.json({ error: 'stripe_error' }, { status: 502 });
+    case 'error':
+    default:
+      return NextResponse.json({ error: 'provider_error', message: outcome.message }, { status: 502 });
   }
 }

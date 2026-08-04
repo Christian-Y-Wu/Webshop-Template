@@ -59,9 +59,233 @@ export interface FeatureFlags {
   freeShippingBar: boolean;
   newsletterPopup: boolean;
   recentlyPurchasedPopup: boolean;
+  /** The floating chat widget. Becomes an AI assistant when `ai.enabled`. */
   liveChat: boolean;
   infiniteScroll: boolean;
+  /** Rotating message bar above the header. */
+  announcementBar: boolean;
+  /** Floating "back to top" button on long pages. */
+  backToTop: boolean;
+  /** Sticky add-to-cart bar that follows the visitor down a product page. */
+  stickyAddToCart: boolean;
+  /** Size-guide modal on products that have sizes. */
+  sizeGuide: boolean;
+  /** "Estimated delivery <date>" block on the product page. */
+  deliveryEstimate: boolean;
+  /** "Only N left" warnings on cards and product pages. */
+  lowStockUrgency: boolean;
 }
+
+/** The order the Features section renders them in, with human copy. */
+export const FEATURE_CATALOG: {
+  key: keyof FeatureFlags;
+  label: string;
+  description: string;
+  /** Grouping in the studio so 20 switches don't read as one wall. */
+  group: 'shopping' | 'urgency' | 'content';
+}[] = [
+  { key: 'quickAdd', label: 'Quick add', description: 'One-click add-to-cart on product cards', group: 'shopping' },
+  { key: 'wishlist', label: 'Wishlist', description: 'Hearts on product cards + a saved-items page', group: 'shopping' },
+  { key: 'compare', label: 'Compare', description: 'Side-by-side product comparison', group: 'shopping' },
+  { key: 'reviews', label: 'Reviews', description: 'Review sections and star ratings', group: 'shopping' },
+  { key: 'giftWrap', label: 'Gift wrapping', description: 'Paid gift-wrap option in the cart', group: 'shopping' },
+  { key: 'sizeGuide', label: 'Size guide', description: 'Measurement table on products that have sizes', group: 'shopping' },
+  { key: 'infiniteScroll', label: 'Infinite scroll', description: 'Auto-load more products in collections', group: 'shopping' },
+  { key: 'stickyAddToCart', label: 'Sticky add-to-cart', description: 'Buy bar that follows the visitor down the page', group: 'shopping' },
+
+  { key: 'freeShippingBar', label: 'Free-shipping bar', description: 'Progress bar toward the free-shipping threshold', group: 'urgency' },
+  { key: 'lowStockUrgency', label: 'Low-stock warnings', description: '“Only 3 left” on cards and product pages', group: 'urgency' },
+  { key: 'deliveryEstimate', label: 'Delivery estimate', description: 'Predicted arrival window on the product page', group: 'urgency' },
+  { key: 'newsletterPopup', label: 'Newsletter popup', description: 'Email capture with a welcome discount', group: 'urgency' },
+  { key: 'recentlyPurchasedPopup', label: 'Social-proof toasts', description: '“Someone just bought …” notices — only honest once you have real orders', group: 'urgency' },
+
+  { key: 'announcementBar', label: 'Announcement bar', description: 'Rotating messages above the header', group: 'content' },
+  { key: 'liveChat', label: 'Chat widget', description: 'Floating assistant — answers from your FAQ, or with AI when configured', group: 'content' },
+  { key: 'backToTop', label: 'Back to top', description: 'Floating scroll-to-top button on long pages', group: 'content' },
+];
+
+/* ---- AI assistant ---------------------------------------------------------
+   The store can answer visitor questions with Claude. Two deliberate rules:
+
+     1. Nothing AI-powered runs unless ANTHROPIC_API_KEY is set on the server —
+        the key never reaches the browser, and the chat widget degrades to
+        answering from your FAQ instead of breaking.
+     2. The assistant is grounded: it is handed the store's real catalogue,
+        policies and FAQ, and told to hand off rather than invent an answer. */
+
+export type AiModel = 'claude-opus-5' | 'claude-sonnet-5' | 'claude-haiku-4-5';
+
+export interface AiConfig {
+  /** Use Claude for chat answers. Falls back to FAQ matching without a key. */
+  enabled: boolean;
+  model: AiModel;
+  assistantName: string;
+  greeting: string;
+  /** Quick-reply chips offered under the greeting. */
+  suggestions: string[];
+  /** Extra facts only you know — sizing quirks, lead times, materials. */
+  knowledge: string;
+  /** Where the assistant sends people it can't help. Blank = support email. */
+  handoffEmail: string;
+  /** Show the "write this for me" buttons in the Admin Studio. */
+  copyAssist: boolean;
+}
+
+export const AI_MODEL_CATALOG: {
+  value: AiModel;
+  label: string;
+  description: string;
+}[] = [
+  {
+    value: 'claude-opus-5',
+    label: 'Claude Opus 5',
+    description: 'The most capable model — best writing and the surest answers. The default.',
+  },
+  {
+    value: 'claude-sonnet-5',
+    label: 'Claude Sonnet 5',
+    description: 'Near-Opus quality, lower cost per conversation. A good busy-store default.',
+  },
+  {
+    value: 'claude-haiku-4-5',
+    label: 'Claude Haiku 4.5',
+    description: 'Fastest and cheapest. Fine for simple “where is my order” traffic.',
+  },
+];
+
+/* ---- Checkout & payments --------------------------------------------------
+   Payments are one setting, not a code change. Every provider below implements
+   the same server-side contract (src/lib/payments), so switching from Stripe to
+   PayPal — or to a plain payment link while you wait for an account — is a
+   dropdown plus the env vars that provider names. See PAYMENT_PROVIDER_CATALOG
+   for exactly which keys each one needs; the studio shows live status. */
+
+export type PaymentProvider = 'demo' | 'stripe' | 'paypal' | 'mollie' | 'paymentLink' | 'invoice';
+
+export interface CheckoutConfig {
+  provider: PaymentProvider;
+  /** For the 'paymentLink' provider: the hosted checkout URL to send buyers to. */
+  paymentLinkUrl: string;
+  /** For 'invoice': the bank-transfer / pay-later instructions shown to buyers. */
+  instructions: string;
+  /** Estimated tax shown in the order summary, as a percentage. 0 hides it. */
+  taxRatePercent: number;
+  /** Flat shipping charged below the free-shipping threshold. */
+  shippingFlatRate: number;
+  /** Show the express-checkout (Apple/Google/Shop Pay) button row. */
+  expressCheckout: boolean;
+}
+
+export const PAYMENT_PROVIDER_CATALOG: {
+  value: PaymentProvider;
+  label: string;
+  description: string;
+  /** Server env vars this provider needs. Empty = nothing to configure. */
+  envVars: string[];
+  /** Where to get those keys. */
+  setupUrl?: string;
+  /** How the buyer pays: a hosted session, an external link, or offline. */
+  kind: 'hosted' | 'link' | 'offline' | 'none';
+}[] = [
+  {
+    value: 'demo',
+    label: 'Demo mode',
+    description: 'No real charges. The checkout works end-to-end and explains that payment is not live yet — the right setting while you build.',
+    envVars: [],
+    kind: 'none',
+  },
+  {
+    value: 'stripe',
+    label: 'Stripe',
+    description: 'Cards, Apple Pay, Google Pay and local methods via Stripe Checkout. The most complete option; available in most countries.',
+    envVars: ['STRIPE_SECRET_KEY'],
+    setupUrl: 'https://dashboard.stripe.com/test/apikeys',
+    kind: 'hosted',
+  },
+  {
+    value: 'paypal',
+    label: 'PayPal',
+    description: 'Buyers pay with a PayPal balance or a card. Fastest account to open, and the one many shoppers already trust.',
+    envVars: ['PAYPAL_CLIENT_ID', 'PAYPAL_CLIENT_SECRET'],
+    setupUrl: 'https://developer.paypal.com/dashboard/applications',
+    kind: 'hosted',
+  },
+  {
+    value: 'mollie',
+    label: 'Mollie',
+    description: 'European favourite: iDEAL, Bancontact, SEPA, cards. Simple pricing and quick onboarding inside the EU.',
+    envVars: ['MOLLIE_API_KEY'],
+    setupUrl: 'https://my.mollie.com/dashboard/developers/api-keys',
+    kind: 'hosted',
+  },
+  {
+    value: 'paymentLink',
+    label: 'Payment link',
+    description: 'Send buyers to a checkout you already have — a Stripe/PayPal payment link, Gumroad, Payhip, Ko-fi, anything. No API keys; paste the URL below.',
+    envVars: [],
+    kind: 'link',
+  },
+  {
+    value: 'invoice',
+    label: 'Bank transfer / invoice',
+    description: 'Take the order now and get paid out of band. The order lands in your inbox or webhook and the buyer sees your payment instructions.',
+    envVars: [],
+    kind: 'offline',
+  },
+];
+
+/* ---- Imagery --------------------------------------------------------------
+   The template ships no binary photography: every image without a `src` is a
+   generated, deterministic placeholder so a fresh install still looks finished.
+   These settings restyle that art and the way real photos are framed — one
+   place to make the whole store's imagery feel like yours. */
+
+export type PlaceholderStyle = 'studio' | 'duotone' | 'mesh' | 'linen' | 'mono';
+export type ProductAspect = 'portrait' | 'square' | 'landscape';
+export type CardHover = 'swap' | 'zoom' | 'lift' | 'none';
+export type CornerStyle = 'sharp' | 'soft' | 'round';
+
+export interface ImageryConfig {
+  placeholderStyle: PlaceholderStyle;
+  /** Watermark the brand initials into generated placeholders. */
+  monogram: boolean;
+  /** Fine film grain over generated placeholders — kills the flat-CSS look. */
+  grain: boolean;
+  productAspect: ProductAspect;
+  hoverEffect: CardHover;
+  corners: CornerStyle;
+}
+
+export const PLACEHOLDER_STYLE_CATALOG: {
+  value: PlaceholderStyle;
+  label: string;
+  description: string;
+}[] = [
+  { value: 'studio', label: 'Studio', description: 'Soft lit gradient with a highlight and vignette — the default, reads like a shot backdrop' },
+  { value: 'duotone', label: 'Duotone', description: 'Two-tone wash built from your accent colour' },
+  { value: 'mesh', label: 'Mesh', description: 'Layered colour blooms, softer and more editorial' },
+  { value: 'linen', label: 'Linen', description: 'Woven texture in muted naturals — good for craft and homeware' },
+  { value: 'mono', label: 'Mono', description: 'Flat greyscale tones. Quiet, gallery-like, gets out of the way' },
+];
+
+export const PRODUCT_ASPECT_CATALOG: { value: ProductAspect; label: string; ratio: string }[] = [
+  { value: 'portrait', label: 'Portrait (4:5)', ratio: '4 / 5' },
+  { value: 'square', label: 'Square (1:1)', ratio: '1 / 1' },
+  { value: 'landscape', label: 'Landscape (4:3)', ratio: '4 / 3' },
+];
+
+export const CARD_HOVER_CATALOG: { value: CardHover; label: string; description: string }[] = [
+  { value: 'swap', label: 'Swap image', description: 'Cross-fade to the second photo' },
+  { value: 'zoom', label: 'Slow zoom', description: 'Gently push in on the first photo' },
+  { value: 'lift', label: 'Lift', description: 'Raise the card with a soft shadow' },
+  { value: 'none', label: 'None', description: 'No hover motion at all' },
+];
+
+export const CORNER_STYLE_CATALOG: { value: CornerStyle; label: string; radius: string }[] = [
+  { value: 'sharp', label: 'Sharp', radius: '2px' },
+  { value: 'soft', label: 'Soft', radius: '18px' },
+  { value: 'round', label: 'Rounded', radius: '32px' },
+];
 
 /* ---- Measurement & privacy ------------------------------------------------ */
 
@@ -213,9 +437,15 @@ export interface StoreSettings {
   trust?: Partial<TrustConfig>;
   analytics?: Partial<AnalyticsConfig>;
   consent?: Partial<ConsentConfig>;
+  ai?: Partial<AiConfig>;
+  checkout?: Partial<CheckoutConfig>;
+  imagery?: Partial<ImageryConfig>;
+  /** Which payment badges are shown in the footer and checkout. */
   payments?: string[];
   /** Hide the demo catalogue once you've added your own products. */
   hideDemoCatalog?: boolean;
+  /** Set once the setup wizard has been completed, so it stops nagging. */
+  setupComplete?: boolean;
 }
 
 /* ---- Catalogs ------------------------------------------------------------ */
@@ -322,8 +552,18 @@ export const PRESET_CATALOG: {
         freeShippingBar: true,
         newsletterPopup: false,
         recentlyPurchasedPopup: false,
-        liveChat: false,
+        // On: it answers from your own FAQ with no account and no key, and
+        // saying "email us" is more honest than no way to ask at all.
+        liveChat: true,
         infiniteScroll: true,
+        announcementBar: true,
+        backToTop: true,
+        stickyAddToCart: true,
+        sizeGuide: true,
+        deliveryEstimate: true,
+        // Real stock numbers, not a tactic — but a day-one shop rarely has
+        // meaningful stock levels set, so leave it off until it means something.
+        lowStockUrgency: false,
       },
       trust: { ratingCount: 0 },
     },
@@ -361,6 +601,12 @@ export const PRESET_CATALOG: {
         recentlyPurchasedPopup: true,
         liveChat: true,
         infiniteScroll: true,
+        announcementBar: true,
+        backToTop: true,
+        stickyAddToCart: true,
+        sizeGuide: true,
+        deliveryEstimate: true,
+        lowStockUrgency: true,
       },
       trust: { ratingCount: 12480 },
     },
@@ -399,14 +645,17 @@ function sections(on: HomeSectionKey[]): HomeSections {
   }, {} as HomeSections);
 }
 
-/** A full feature set, so switching store types is deterministic. */
+/**
+ * A full feature set, so switching store types is deterministic.
+ * `BASE_FEATURES` are the ones every shop wants — chrome rather than tactics —
+ * so a store type only has to name what makes it different.
+ */
+const BASE_FEATURES: (keyof FeatureFlags)[] = ['announcementBar', 'backToTop', 'liveChat'];
+
 function features(on: (keyof FeatureFlags)[]): FeatureFlags {
-  const keys: (keyof FeatureFlags)[] = [
-    'wishlist', 'compare', 'quickAdd', 'reviews', 'giftWrap',
-    'freeShippingBar', 'newsletterPopup', 'recentlyPurchasedPopup', 'liveChat', 'infiniteScroll',
-  ];
-  return keys.reduce((acc, k) => {
-    acc[k] = on.includes(k);
+  const wanted = new Set<keyof FeatureFlags>([...BASE_FEATURES, ...on]);
+  return FEATURE_CATALOG.reduce((acc, f) => {
+    acc[f.key] = wanted.has(f.key);
     return acc;
   }, {} as FeatureFlags);
 }
@@ -443,7 +692,7 @@ export const STORE_TYPE_CATALOG: {
         { text: '30-day easy returns', href: '/pages/returns' },
       ],
       homeSections: sections(['marquee', 'featuredCollections', 'featuredProducts', 'valueProps', 'categoryGrid', 'editorial', 'testimonials', 'instagram', 'faq', 'newsletter']),
-      features: features(['wishlist', 'quickAdd', 'reviews', 'giftWrap', 'freeShippingBar', 'infiniteScroll']),
+      features: features(['wishlist', 'quickAdd', 'reviews', 'giftWrap', 'freeShippingBar', 'infiniteScroll', 'sizeGuide', 'stickyAddToCart', 'deliveryEstimate']),
       trust: { ratingCount: 0 },
     },
   },
@@ -471,7 +720,7 @@ export const STORE_TYPE_CATALOG: {
         { text: 'Cruelty-free & dermatologist-tested' },
       ],
       homeSections: sections(['marquee', 'featuredProducts', 'valueProps', 'categoryGrid', 'editorial', 'testimonials', 'faq', 'newsletter']),
-      features: features(['wishlist', 'quickAdd', 'reviews', 'giftWrap', 'freeShippingBar']),
+      features: features(['wishlist', 'quickAdd', 'reviews', 'giftWrap', 'freeShippingBar', 'stickyAddToCart', 'deliveryEstimate']),
       trust: { ratingCount: 0 },
     },
   },
@@ -499,7 +748,7 @@ export const STORE_TYPE_CATALOG: {
         { text: '30-day money-back guarantee', href: '/pages/returns' },
       ],
       homeSections: sections(['marquee', 'valueProps', 'editorial', 'story', 'faq', 'newsletter']),
-      features: features(['quickAdd', 'freeShippingBar']),
+      features: features(['quickAdd', 'freeShippingBar', 'stickyAddToCart', 'deliveryEstimate']),
       trust: { ratingCount: 0 },
     },
   },
@@ -555,7 +804,7 @@ export const STORE_TYPE_CATALOG: {
         { text: 'Freshly made to order' },
       ],
       homeSections: sections(['marquee', 'featuredProducts', 'valueProps', 'categoryGrid', 'editorial', 'story', 'testimonials', 'faq', 'newsletter']),
-      features: features(['quickAdd', 'reviews', 'giftWrap', 'freeShippingBar']),
+      features: features(['quickAdd', 'reviews', 'giftWrap', 'freeShippingBar', 'deliveryEstimate', 'lowStockUrgency']),
       trust: { ratingCount: 0 },
     },
   },
@@ -583,7 +832,7 @@ export const STORE_TYPE_CATALOG: {
         { text: '30-day easy returns', href: '/pages/returns' },
       ],
       homeSections: sections(['marquee', 'featuredCollections', 'featuredProducts', 'valueProps', 'categoryGrid', 'editorial', 'story', 'testimonials', 'instagram', 'newsletter']),
-      features: features(['wishlist', 'quickAdd', 'reviews', 'giftWrap', 'freeShippingBar', 'infiniteScroll']),
+      features: features(['wishlist', 'quickAdd', 'reviews', 'giftWrap', 'freeShippingBar', 'infiniteScroll', 'deliveryEstimate', 'stickyAddToCart']),
       trust: { ratingCount: 0 },
     },
   },
@@ -611,7 +860,7 @@ export const STORE_TYPE_CATALOG: {
         { text: 'Fast, tracked shipping', href: '/pages/shipping' },
       ],
       homeSections: sections(['marquee', 'featuredProducts', 'valueProps', 'categoryGrid', 'editorial', 'testimonials', 'faq', 'newsletter']),
-      features: features(['compare', 'wishlist', 'quickAdd', 'reviews', 'freeShippingBar', 'infiniteScroll']),
+      features: features(['compare', 'wishlist', 'quickAdd', 'reviews', 'freeShippingBar', 'infiniteScroll', 'deliveryEstimate', 'stickyAddToCart', 'lowStockUrgency']),
       trust: { ratingCount: 0 },
     },
   },
@@ -731,6 +980,12 @@ const STORY_KEYS = new Set(['eyebrow', 'title', 'text', 'founderName', 'founderR
 const NEWSLETTER_KEYS = new Set(['eyebrow', 'heading', 'text', 'buttonLabel', 'successText']);
 const ANALYTICS_PROVIDERS: AnalyticsProvider[] = ANALYTICS_PROVIDER_CATALOG.map((p) => p.value);
 const CONSENT_KEYS = new Set(['enabled', 'title', 'message', 'policyHref']);
+const AI_MODELS: AiModel[] = AI_MODEL_CATALOG.map((m) => m.value);
+const PAYMENT_PROVIDERS: PaymentProvider[] = PAYMENT_PROVIDER_CATALOG.map((p) => p.value);
+const PLACEHOLDER_STYLES: PlaceholderStyle[] = PLACEHOLDER_STYLE_CATALOG.map((s) => s.value);
+const PRODUCT_ASPECTS: ProductAspect[] = PRODUCT_ASPECT_CATALOG.map((a) => a.value);
+const CARD_HOVERS: CardHover[] = CARD_HOVER_CATALOG.map((h) => h.value);
+const CORNER_STYLES: CornerStyle[] = CORNER_STYLE_CATALOG.map((c) => c.value);
 
 function isString(v: unknown): v is string {
   return typeof v === 'string';
@@ -762,7 +1017,8 @@ export function validateSettings(input: unknown): string[] {
     'theme', 'fontPreset', 'colorMode', 'accentColor', 'storeMode', 'social', 'announcements',
     'hero', 'story', 'newsletter', 'homeSections',
     'features', 'discountCodes', 'currencyCodes', 'languageCodes', 'trust',
-    'analytics', 'consent', 'payments', 'hideDemoCatalog',
+    'analytics', 'consent', 'ai', 'checkout', 'imagery', 'payments',
+    'hideDemoCatalog', 'setupComplete',
   ]);
 
   for (const key of Object.keys(s)) {
@@ -802,8 +1058,10 @@ export function validateSettings(input: unknown): string[] {
       }
     }
   }
-  if (s.hideDemoCatalog !== undefined && typeof s.hideDemoCatalog !== 'boolean') {
-    errors.push('"hideDemoCatalog" must be a boolean.');
+  for (const key of ['hideDemoCatalog', 'setupComplete'] as const) {
+    if (s[key] !== undefined && typeof s[key] !== 'boolean') {
+      errors.push(`"${key}" must be a boolean.`);
+    }
   }
   for (const listKey of ['currencyCodes', 'languageCodes', 'payments'] as const) {
     const v = s[listKey];
@@ -961,6 +1219,94 @@ export function validateSettings(input: unknown): string[] {
       if (analytics.provider === 'ga4' && isString(analytics.siteId) && analytics.siteId) {
         if (!/^G-[A-Z0-9]+$/i.test(analytics.siteId.trim())) {
           errors.push('A GA4 measurement ID looks like "G-XXXXXXXXXX".');
+        }
+      }
+    }
+  }
+  if (s.ai !== undefined) {
+    const ai = s.ai as Record<string, unknown>;
+    if (typeof ai !== 'object' || ai === null || Array.isArray(ai)) {
+      errors.push('"ai" must be an object.');
+    } else {
+      const textKeys = ['assistantName', 'greeting', 'knowledge', 'handoffEmail'];
+      for (const [k, v] of Object.entries(ai)) {
+        if (k === 'enabled' || k === 'copyAssist') {
+          if (typeof v !== 'boolean') errors.push(`"ai.${k}" must be true or false.`);
+        } else if (k === 'model') {
+          if (!AI_MODELS.includes(v as AiModel)) {
+            errors.push(`"ai.model" must be one of: ${AI_MODELS.join(', ')}.`);
+          }
+        } else if (k === 'suggestions') {
+          if (!Array.isArray(v) || v.some((x) => !isString(x))) {
+            errors.push('"ai.suggestions" must be an array of strings.');
+          } else if (v.length > 6) {
+            errors.push('Keep "ai.suggestions" to six chips or fewer.');
+          }
+        } else if (textKeys.includes(k)) {
+          if (!isString(v)) errors.push(`ai.${k} must be a string.`);
+          // The knowledge note is pasted into every prompt — cap it so a
+          // runaway paste can't quietly multiply the cost of every chat.
+          else if (v.length > (k === 'knowledge' ? 8000 : 500)) errors.push(`ai.${k} is too long.`);
+        } else {
+          errors.push(`Unknown ai field "${k}".`);
+        }
+      }
+    }
+  }
+  if (s.checkout !== undefined) {
+    const checkout = s.checkout as Record<string, unknown>;
+    if (typeof checkout !== 'object' || checkout === null || Array.isArray(checkout)) {
+      errors.push('"checkout" must be an object.');
+    } else {
+      for (const [k, v] of Object.entries(checkout)) {
+        if (k === 'provider') {
+          if (!PAYMENT_PROVIDERS.includes(v as PaymentProvider)) {
+            errors.push(`"checkout.provider" must be one of: ${PAYMENT_PROVIDERS.join(', ')}.`);
+          }
+        } else if (k === 'expressCheckout') {
+          if (typeof v !== 'boolean') errors.push('"checkout.expressCheckout" must be true or false.');
+        } else if (k === 'taxRatePercent' || k === 'shippingFlatRate') {
+          if (!isFiniteNumber(v) || v < 0) errors.push(`"checkout.${k}" must be zero or more.`);
+          else if (k === 'taxRatePercent' && v > 100) errors.push('"checkout.taxRatePercent" must be 100 or less.');
+        } else if (k === 'paymentLinkUrl') {
+          if (!isString(v)) errors.push('"checkout.paymentLinkUrl" must be a string.');
+          // Buyers are redirected here with one click, so refuse anything that
+          // isn't a plain https:// destination — no javascript:, no data:.
+          else if (v && !/^https:\/\/\S+$/.test(v.trim())) {
+            errors.push('"checkout.paymentLinkUrl" must be an https:// URL.');
+          }
+        } else if (k === 'instructions') {
+          if (!isString(v)) errors.push('"checkout.instructions" must be a string.');
+          else if (v.length > 2000) errors.push('"checkout.instructions" is too long.');
+        } else {
+          errors.push(`Unknown checkout field "${k}".`);
+        }
+      }
+      if (checkout.provider === 'paymentLink' && !String(checkout.paymentLinkUrl ?? '').trim()) {
+        errors.push('The "Payment link" provider needs a checkout URL.');
+      }
+    }
+  }
+  if (s.imagery !== undefined) {
+    const imagery = s.imagery as Record<string, unknown>;
+    if (typeof imagery !== 'object' || imagery === null || Array.isArray(imagery)) {
+      errors.push('"imagery" must be an object.');
+    } else {
+      const enums: Record<string, readonly string[]> = {
+        placeholderStyle: PLACEHOLDER_STYLES,
+        productAspect: PRODUCT_ASPECTS,
+        hoverEffect: CARD_HOVERS,
+        corners: CORNER_STYLES,
+      };
+      for (const [k, v] of Object.entries(imagery)) {
+        if (k === 'monogram' || k === 'grain') {
+          if (typeof v !== 'boolean') errors.push(`"imagery.${k}" must be true or false.`);
+        } else if (enums[k]) {
+          if (!enums[k].includes(v as string)) {
+            errors.push(`"imagery.${k}" must be one of: ${enums[k].join(', ')}.`);
+          }
+        } else {
+          errors.push(`Unknown imagery field "${k}".`);
         }
       }
     }

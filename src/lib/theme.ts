@@ -8,6 +8,7 @@
    ========================================================================== */
 
 import { siteConfig } from '@/config/site';
+import { CORNER_STYLE_CATALOG } from '@/config/settings-schema';
 
 export function hexToRgb(hex: string): { r: number; g: number; b: number } {
   const clean = hex.replace('#', '');
@@ -47,14 +48,30 @@ export function deriveAccent(hex: string) {
   };
 }
 
-/** Inline CSS applied when the store configures a custom accent colour. */
+/**
+ * Inline CSS for the parts of the design that are stored as data rather than
+ * as a theme preset: the custom accent colour and the corner radius. Both are
+ * plain CSS variables, so one <style> tag re-skins every component that reads
+ * them — no component knows the store picked "sharp" corners.
+ */
 export function accentStyle(): string | null {
-  if (!siteConfig.accentColor) return null;
-  const a = deriveAccent(siteConfig.accentColor);
-  return [
-    `:root{--color-accent:${a.accent};--color-accent-soft:${a.soft};--color-accent-ink:${a.ink};}`,
-    `[data-mode='dark']{--color-accent-soft:${a.softDark};}`,
-  ].join('\n');
+  const rules: string[] = [];
+
+  if (siteConfig.accentColor) {
+    const a = deriveAccent(siteConfig.accentColor);
+    rules.push(
+      `:root{--color-accent:${a.accent};--color-accent-soft:${a.soft};--color-accent-ink:${a.ink};}`,
+      `[data-mode='dark']{--color-accent-soft:${a.softDark};}`,
+    );
+  }
+
+  const radius = CORNER_STYLE_CATALOG.find((c) => c.value === siteConfig.imagery.corners);
+  // 'soft' is what globals.css already declares — no need to restate it.
+  if (radius && radius.value !== 'soft') {
+    rules.push(`:root{--radius-card:${radius.radius};}`);
+  }
+
+  return rules.length ? rules.join('\n') : null;
 }
 
 /**

@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useState } from 'react';
 import {
   BadgeCheck,
@@ -21,6 +22,7 @@ import { useUI } from '@/components/providers/ui-provider';
 import { Price } from '@/components/ui/price';
 import { StarRating } from '@/components/ui/star-rating';
 import { PaymentIcons } from '@/components/ui/payment-icons';
+import { SizeGuide } from '@/components/product/size-guide';
 import { siteConfig } from '@/config/site';
 import { analytics } from '@/lib/analytics';
 import { cn, compactNumber, discountPercent } from '@/lib/utils';
@@ -29,11 +31,13 @@ import type { Product } from '@/lib/types';
 export function ProductBuyBox({ product }: { product: Product }) {
   const { addLine, toggleWishlist, isWishlisted, toggleCompare, isCompared, addRecentlyViewed } = useStore();
   const { openOverlay, toast } = useUI();
+  const router = useRouter();
 
   const [color, setColor] = useState(product.colors?.[0]?.name);
   const [size, setSize] = useState<string | undefined>();
   const [qty, setQty] = useState(1);
   const [sizeError, setSizeError] = useState(false);
+  const [sizeGuideOpen, setSizeGuideOpen] = useState(false);
 
   useEffect(() => {
     addRecentlyViewed(product.id);
@@ -126,9 +130,15 @@ export function ProductBuyBox({ product }: { product: Product }) {
             <p className={cn('text-sm font-medium', sizeError ? 'text-sale' : 'text-ink')}>
               {sizeError ? 'Please select a size' : 'Size'}
             </p>
-            <button className="inline-flex items-center gap-1.5 text-xs text-ink-soft hover:text-ink">
-              <Ruler size={14} /> Size guide
-            </button>
+            {siteConfig.features.sizeGuide && (
+              <button
+                type="button"
+                onClick={() => setSizeGuideOpen(true)}
+                className="inline-flex items-center gap-1.5 text-xs text-ink-soft hover:text-ink"
+              >
+                <Ruler size={14} /> Size guide
+              </button>
+            )}
           </div>
           <div className="flex flex-wrap gap-2">
             {product.sizes.map((s) => (
@@ -159,7 +169,7 @@ export function ProductBuyBox({ product }: { product: Product }) {
           <p className="inline-flex items-center gap-2 text-sm text-ink-muted">
             <span className="h-2 w-2 rounded-full bg-ink-muted" /> Currently out of stock
           </p>
-        ) : lowStock ? (
+        ) : lowStock && siteConfig.features.lowStockUrgency ? (
           <div>
             <p className="inline-flex items-center gap-2 text-sm font-medium text-sale">
               <span className="h-2 w-2 animate-pulse rounded-full bg-sale" /> Low stock — only {product.stock} left
@@ -226,27 +236,43 @@ export function ProductBuyBox({ product }: { product: Product }) {
         </div>
       </div>
 
-      {/* Express checkout */}
-      <div className="mt-4">
-        <p className="mb-2 text-center text-[11px] uppercase tracking-widest text-ink-muted">— Express checkout —</p>
-        <div className="grid grid-cols-3 gap-2">
-          {['Shop Pay', ' Pay', 'G Pay'].map((m) => (
-            <button key={m} className="flex h-11 items-center justify-center rounded-xl border border-line bg-surface text-sm font-semibold text-ink-soft transition-colors hover:border-ink">
-              {m}
-            </button>
-          ))}
+      {/* Express checkout — sends the buyer to the same provider-backed
+          checkout; the wallet buttons are what that provider will offer. */}
+      {siteConfig.checkout.expressCheckout && !soldOut && (
+        <div className="mt-4">
+          <p className="mb-2 text-center text-[11px] uppercase tracking-widest text-ink-muted">— Express checkout —</p>
+          <div className="grid grid-cols-3 gap-2">
+            {['Shop Pay', 'Apple Pay', 'G Pay'].map((m) => (
+              <button
+                key={m}
+                type="button"
+                onClick={() => {
+                  // Same validation as Add to cart — an express button that
+                  // skips the size check would send an incomplete order.
+                  if (soldOut || !validate()) return;
+                  addLine({ product, color, size, quantity: qty });
+                  router.push('/checkout');
+                }}
+                className="flex h-11 items-center justify-center rounded-xl border border-line bg-surface text-sm font-semibold text-ink-soft transition-colors hover:border-ink"
+              >
+                {m}
+              </button>
+            ))}
+          </div>
         </div>
-      </div>
+      )}
 
       {/* Delivery + guarantees */}
       <div className="mt-7 space-y-3 rounded-card border border-line bg-surface p-5">
-        <div className="flex items-start gap-3">
-          <Truck size={18} className="mt-0.5 shrink-0 text-accent" />
-          <div className="text-sm">
-            <p className="font-medium text-ink">Estimated delivery {delivery}</p>
-            <p className="text-ink-muted">Free shipping over ${siteConfig.freeShippingThreshold} · Carbon-neutral</p>
+        {siteConfig.features.deliveryEstimate && (
+          <div className="flex items-start gap-3">
+            <Truck size={18} className="mt-0.5 shrink-0 text-accent" />
+            <div className="text-sm">
+              <p className="font-medium text-ink">Estimated delivery {delivery}</p>
+              <p className="text-ink-muted">Free shipping over ${siteConfig.freeShippingThreshold} · Carbon-neutral</p>
+            </div>
           </div>
-        </div>
+        )}
         <div className="flex items-start gap-3">
           <RefreshCw size={18} className="mt-0.5 shrink-0 text-accent" />
           <div className="text-sm">
@@ -270,6 +296,10 @@ export function ProductBuyBox({ product }: { product: Product }) {
         </span>
         <PaymentIcons methods={siteConfig.payments} />
       </div>
+
+      {siteConfig.features.sizeGuide && (
+        <SizeGuide open={sizeGuideOpen} onClose={() => setSizeGuideOpen(false)} />
+      )}
     </div>
   );
 }

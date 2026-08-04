@@ -9,9 +9,11 @@ import { SearchOverlay } from '@/components/layout/search-overlay';
 import { useIsAdminRoute } from '@/components/layout/site-chrome';
 import { QuickView } from '@/components/product/quick-view';
 import { Toaster } from '@/components/ui/toaster';
+import { BackToTop } from '@/components/ui/back-to-top';
 import { AnalyticsScripts } from '@/components/analytics/analytics-scripts';
 import { CookieConsent } from '@/components/marketing/cookie-consent';
-import { NewsletterPopup, RecentlyPurchasedPopup, LiveChatButton } from '@/components/marketing/popups';
+import { ChatWidget } from '@/components/marketing/chat-widget';
+import { NewsletterPopup, RecentlyPurchasedPopup } from '@/components/marketing/popups';
 
 /**
  * Global client providers + all portal-style overlays. Wraps the whole app so
@@ -39,7 +41,8 @@ export function Providers({ children }: { children: React.ReactNode }) {
               <QuickView />
               <NewsletterPopup />
               <RecentlyPurchasedPopup />
-              <LiveChatButton />
+              <ChatWidget />
+              <BackToTop />
               {/* Consent first, then the scripts it gates — the loader only
                   mounts a tracker once the banner records a yes. */}
               <CookieConsent />

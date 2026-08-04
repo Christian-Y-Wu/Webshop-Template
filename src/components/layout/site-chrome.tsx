@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { siteConfig } from '@/config/site';
 
 /** True on Admin Studio routes, where storefront chrome must not render. */
 export function useIsAdminRoute() {
@@ -30,7 +31,7 @@ export function SiteChrome({
 
   return (
     <>
-      {announcement}
+      {siteConfig.features.announcementBar && announcement}
       {header}
       <main id="main">{children}</main>
       {footer}

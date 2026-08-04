@@ -11,8 +11,14 @@ import { StarRating } from '@/components/ui/star-rating';
 import { useStore } from '@/components/providers/store-provider';
 import { useUI } from '@/components/providers/ui-provider';
 import { siteConfig } from '@/config/site';
+import { PRODUCT_ASPECT_CATALOG } from '@/config/settings-schema';
 import { cn, compactNumber } from '@/lib/utils';
 import type { Product } from '@/lib/types';
+
+/** Card framing and hover motion, both set under Admin Studio → Imagery. */
+const CARD_RATIO =
+  PRODUCT_ASPECT_CATALOG.find((a) => a.value === siteConfig.imagery.productAspect)?.ratio ?? '4 / 5';
+const HOVER = siteConfig.imagery.hoverEffect;
 
 export function ProductCard({
   product,
@@ -60,11 +66,19 @@ export function ProductCard({
   }
 
   return (
-    <div className={cn('group/card relative flex flex-col', className)}>
+    <div
+      className={cn(
+        'group/card relative flex flex-col',
+        HOVER === 'lift' &&
+          'rounded-card transition-all duration-300 ease-premium hover:-translate-y-1 hover:shadow-lift',
+        className,
+      )}
+    >
       {/* Media */}
       <Link
         href={`/products/${product.slug}`}
-        className="relative block aspect-[4/5] w-full overflow-hidden rounded-card bg-surface-muted"
+        style={{ aspectRatio: CARD_RATIO }}
+        className="relative block w-full overflow-hidden rounded-card bg-surface-muted"
         aria-label={product.title}
       >
         <MediaImage
@@ -72,15 +86,22 @@ export function ProductCard({
           src={primary.src}
           alt={primary.alt}
           priority={priority}
-          className="transition-opacity duration-500 ease-premium group-hover/card:opacity-0"
+          className={cn(
+            'transition-all duration-500 ease-premium',
+            HOVER === 'swap' && 'group-hover/card:opacity-0',
+            HOVER === 'zoom' && 'group-hover/card:scale-105',
+          )}
         />
-        <MediaImage
-          seed={secondary.seed}
-          src={secondary.src}
-          alt={secondary.alt}
-          monogram={false}
-          className="scale-105 opacity-0 transition-all duration-700 ease-premium group-hover/card:scale-100 group-hover/card:opacity-100"
-        />
+        {/* The second photo only needs to exist for the cross-fade. */}
+        {HOVER === 'swap' && (
+          <MediaImage
+            seed={secondary.seed}
+            src={secondary.src}
+            alt={secondary.alt}
+            monogram={false}
+            className="scale-105 opacity-0 transition-all duration-700 ease-premium group-hover/card:scale-100 group-hover/card:opacity-100"
+          />
+        )}
 
         {/* Badges */}
         <div className="absolute left-3 top-3 flex flex-col items-start gap-1.5">
@@ -93,7 +114,7 @@ export function ProductCard({
                   {b.label}
                 </Badge>
               ))}
-          {lowStock && !soldOut && (
+          {lowStock && !soldOut && siteConfig.features.lowStockUrgency && (
             <Badge tone="highlight" className="normal-case tracking-normal">
               Only {product.stock} left
             </Badge>
@@ -197,7 +218,7 @@ export function ProductCard({
 export function ProductCardSkeleton() {
   return (
     <div className="flex flex-col">
-      <div className="skeleton aspect-[4/5] w-full rounded-card" />
+      <div className="skeleton w-full rounded-card" style={{ aspectRatio: CARD_RATIO }} />
       <div className="mt-3.5 space-y-2">
         <div className="skeleton h-3 w-20 rounded" />
         <div className="skeleton h-4 w-3/4 rounded" />

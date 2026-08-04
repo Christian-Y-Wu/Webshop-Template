@@ -14,13 +14,16 @@ import storeSettings from './store-settings.json';
 import {
   CURRENCY_CATALOG,
   LANGUAGE_CATALOG,
+  type AiConfig,
   type AnalyticsConfig,
+  type CheckoutConfig,
   type ColorModeConfig,
   type ConsentConfig,
   type FeatureFlags,
   type FontPreset,
   type HeroContent,
   type HomeSections,
+  type ImageryConfig,
   type NewsletterContent,
   type SiteTheme,
   type SocialLinks,
@@ -96,8 +99,12 @@ export interface SiteConfig {
   trust: TrustConfig;
   analytics: AnalyticsConfig;
   consent: ConsentConfig;
+  ai: AiConfig;
+  checkout: CheckoutConfig;
+  imagery: ImageryConfig;
   payments: string[];
   hideDemoCatalog: boolean;
+  setupComplete: boolean;
 }
 
 /* ==========================================================================
@@ -237,6 +244,9 @@ const defaults: SiteConfig = {
   },
 
   // ---- Commerce feature flags ------------------------------------------
+  // Every one of these is a switch in the Admin Studio → Features. The demo
+  // ships with everything on so you can see what the template can do; the
+  // "Fresh launch" preset turns off the ones that need real customers first.
   features: {
     wishlist: true,
     compare: true,
@@ -248,6 +258,12 @@ const defaults: SiteConfig = {
     recentlyPurchasedPopup: true,
     liveChat: true,
     infiniteScroll: true,
+    announcementBar: true,
+    backToTop: true,
+    stickyAddToCart: true,
+    sizeGuide: true,
+    deliveryEstimate: true,
+    lowStockUrgency: true,
   },
 
   freeShippingThreshold: 75, // base currency
@@ -299,11 +315,58 @@ const defaults: SiteConfig = {
     policyHref: '/pages/privacy',
   },
 
+  // ---- AI assistant -----------------------------------------------------
+  // On by default because it costs nothing until it can work: with no
+  // ANTHROPIC_API_KEY on the server the chat widget quietly answers from your
+  // FAQ instead, and no request ever leaves the store. Add the key and the
+  // same widget starts answering properly. See src/app/api/chat/route.ts.
+  ai: {
+    enabled: true,
+    model: 'claude-opus-5',
+    assistantName: 'Concierge',
+    greeting:
+      'Hi there 👋 Ask me about sizing, shipping, returns or which piece to pick — I know the whole collection.',
+    suggestions: ['What are your shipping times?', 'How do returns work?', 'Help me choose a size'],
+    knowledge: '',
+    handoffEmail: '',
+    copyAssist: true,
+  },
+
+  // ---- Checkout & payments ----------------------------------------------
+  // 'demo' takes orders end-to-end without charging anyone — the honest
+  // setting until your payment account is live. Switch provider in the Admin
+  // Studio → Payments & checkout; each one tells you which env vars it needs.
+  checkout: {
+    provider: 'demo',
+    paymentLinkUrl: '',
+    instructions:
+      'Transfer the total to the account on your confirmation email, quoting your order number. We ship as soon as it lands.',
+    taxRatePercent: 8,
+    shippingFlatRate: 6.95,
+    expressCheckout: true,
+  },
+
+  // ---- Imagery ----------------------------------------------------------
+  // How generated placeholder art looks, and how product photos are framed.
+  imagery: {
+    placeholderStyle: 'studio',
+    monogram: true,
+    grain: true,
+    productAspect: 'portrait',
+    hoverEffect: 'swap',
+    corners: 'soft',
+  },
+
+  /** Payment badges shown in the footer and checkout — pure trust signalling,
+   *  independent of which provider actually processes the money. */
   payments: ['visa', 'mastercard', 'amex', 'paypal', 'applepay', 'googlepay', 'shoppay', 'klarna'],
 
   /** Hide the demo catalogue once your own products are in
    *  src/lib/data/custom-products.json (managed from /admin/products). */
   hideDemoCatalog: false,
+
+  /** Flipped by the setup wizard (/admin/setup) when it finishes. */
+  setupComplete: false,
 };
 
 /* ==========================================================================
@@ -346,6 +409,7 @@ export function applyStoreSettings(base: SiteConfig, settings: StoreSettings): S
         defaultLanguage: settings.defaultLanguage,
         payments: settings.payments,
         hideDemoCatalog: settings.hideDemoCatalog,
+        setupComplete: settings.setupComplete,
       }).filter(([, v]) => v !== undefined),
     ),
     colorMode: { ...base.colorMode, ...settings.colorMode },
@@ -358,6 +422,9 @@ export function applyStoreSettings(base: SiteConfig, settings: StoreSettings): S
     trust: { ...base.trust, ...settings.trust },
     analytics: { ...base.analytics, ...settings.analytics },
     consent: { ...base.consent, ...settings.consent },
+    ai: { ...base.ai, ...settings.ai },
+    checkout: { ...base.checkout, ...settings.checkout },
+    imagery: { ...base.imagery, ...settings.imagery },
     currencies: pickCurrencies.length ? pickCurrencies : base.currencies,
     languages: pickLanguages.length ? pickLanguages : base.languages,
   };

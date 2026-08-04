@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PRESET_CATALOG, STORE_TYPE_CATALOG, validateSettings } from './settings-schema';
+import {
+  FEATURE_CATALOG,
+  HOME_SECTION_CATALOG,
+  PRESET_CATALOG,
+  STORE_TYPE_CATALOG,
+  validateSettings,
+} from './settings-schema';
 
 describe('validateSettings — design & homepage content', () => {
   it('accepts a settings object using every new field', () => {
@@ -111,9 +117,11 @@ describe('starter catalogs stay valid', () => {
   );
 
   it('every store type sets a full homepage layout and feature set', () => {
+    // Counted against the catalogues rather than hard-coded, so adding a
+    // section or a feature flag can't leave a store type half-configured.
     for (const t of STORE_TYPE_CATALOG) {
-      expect(Object.keys(t.settings.homeSections ?? {})).toHaveLength(14);
-      expect(Object.keys(t.settings.features ?? {})).toHaveLength(10);
+      expect(Object.keys(t.settings.homeSections ?? {})).toHaveLength(HOME_SECTION_CATALOG.length);
+      expect(Object.keys(t.settings.features ?? {})).toHaveLength(FEATURE_CATALOG.length);
     }
   });
 });

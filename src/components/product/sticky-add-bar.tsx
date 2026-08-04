@@ -5,24 +5,28 @@ import { MediaImage } from '@/components/ui/media-image';
 import { Price } from '@/components/ui/price';
 import { useStore } from '@/components/providers/store-provider';
 import { useUI } from '@/components/providers/ui-provider';
+import { siteConfig } from '@/config/site';
 import { cn } from '@/lib/utils';
 import type { Product } from '@/lib/types';
 
 /** Sticky bottom add-to-cart bar that appears after scrolling past the hero
- *  buy box. Thumb-friendly on mobile, compact on desktop. */
+ *  buy box. Thumb-friendly on mobile, compact on desktop. Switched off under
+ *  Features → Sticky add-to-cart. */
 export function StickyAddBar({ product }: { product: Product }) {
   const { addLine } = useStore();
   const { openOverlay, toast, openQuickView, setStickyBarVisible } = useUI();
   const [visible, setVisible] = useState(false);
+  const enabled = siteConfig.features.stickyAddToCart;
   const soldOut = product.stock <= 0;
   const needsOptions = Boolean(product.sizes?.length);
 
   useEffect(() => {
+    if (!enabled) return;
     const onScroll = () => setVisible(window.scrollY > 640);
     onScroll();
     window.addEventListener('scroll', onScroll, { passive: true });
     return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  }, [enabled]);
 
   // Let floating marketing widgets (chat launcher, social-proof toast) know
   // to move out of the way while this bar occupies the bottom of the screen.
@@ -41,6 +45,8 @@ export function StickyAddBar({ product }: { product: Product }) {
     toast({ title: 'Added to cart', description: product.title, image: product.images[0].seed, variant: 'success' });
     openOverlay('cart');
   }
+
+  if (!enabled) return null;
 
   return (
     <div

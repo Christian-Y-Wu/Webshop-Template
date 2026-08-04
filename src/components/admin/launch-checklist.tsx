@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCircle2, Circle, ExternalLink } from 'lucide-react';
+import { PAYMENT_PROVIDER_CATALOG } from '@/config/settings-schema';
 import { cn } from '@/lib/utils';
 import type { AdminConfig } from '@/components/admin/use-admin-config';
 
@@ -32,6 +33,16 @@ function buildGroups(c: AdminConfig): Group[] {
   const social = Object.values(e.social).filter(Boolean);
   const defaultSocial = ['https://instagram.com', 'https://tiktok.com', 'https://pinterest.com', 'https://youtube.com', 'https://facebook.com'];
   const hasOwnProducts = c.customProducts.length > 0;
+
+  const provider = e.checkout.provider;
+  const providerLabel = PAYMENT_PROVIDER_CATALOG.find((p) => p.value === provider)?.label ?? provider;
+  const paymentMissing = c.meta.paymentProviders?.find((p) => p.value === provider)?.missing ?? [];
+  const paymentReady =
+    provider === 'paymentLink'
+      ? Boolean(e.checkout.paymentLinkUrl.trim())
+      : provider === 'invoice'
+        ? c.meta.notificationsConfigured
+        : provider !== 'demo' && paymentMissing.length === 0;
 
   return [
     {
@@ -124,23 +135,71 @@ function buildGroups(c: AdminConfig): Group[] {
       title: 'Payments',
       items: [
         {
-          id: 'stripe',
-          label: 'Stripe key configured',
-          detail: 'Set STRIPE_SECRET_KEY in .env.local (and in your host’s env for production). Without it checkout stays in demo mode.',
-          done: c.meta.stripeConfigured,
+          id: 'provider',
+          label: 'Payment provider chosen',
+          detail:
+            e.checkout.provider === 'demo'
+              ? 'Checkout is in demo mode: orders go nowhere and nobody is charged. Pick Stripe, PayPal, Mollie, a payment link or bank transfer.'
+              : `Using ${providerLabel}.${
+                  paymentMissing.length
+                    ? ` Still missing ${paymentMissing.join(' and ')} — add it to your environment or nothing can be charged.`
+                    : ' Keys are set on this environment; remember to set them on your host too.'
+                }`,
+          done: paymentReady,
+          href: '/admin#payments',
         },
         {
           id: 'test-order',
           label: 'Test checkout end-to-end',
-          detail: 'Place a test-mode order with card 4242 4242 4242 4242 and confirm you land on the success page.',
+          detail:
+            'Place a sandbox order and confirm you land on the success page. Stripe: card 4242 4242 4242 4242. PayPal: a sandbox buyer account. Mollie: pick “paid” on the test screen.',
           href: '/checkout',
           external: true,
+        },
+        {
+          id: 'tax-shipping',
+          label: 'Shipping and tax match reality',
+          detail: `Currently ${e.checkout.shippingFlatRate} ${e.defaultCurrency} shipping below ${e.freeShippingThreshold}, and ${
+            e.checkout.taxRatePercent
+          }% estimated tax. Both are template defaults — check them against what you actually charge.`,
+          href: '/admin#payments',
         },
         {
           id: 'discounts',
           label: 'Discount codes reviewed',
           detail: 'WELCOME10 and FREESHIP ship enabled by default — keep, change or remove them.',
           href: '/admin#discounts',
+        },
+      ],
+    },
+    {
+      title: 'Assistant',
+      items: [
+        {
+          id: 'chat-decided',
+          label: 'Chat widget decision made',
+          detail: e.features.liveChat
+            ? c.meta.aiConfigured && e.ai.enabled
+              ? 'On, answering with Claude from your catalogue, policies and FAQ.'
+              : 'On, answering from your FAQ only. Add ANTHROPIC_API_KEY for real conversation, or leave it — FAQ answers never fabricate.'
+            : 'Switched off. Turn it on under Features if you want shoppers to be able to ask questions.',
+          done: true,
+          href: '/admin#ai',
+        },
+        {
+          id: 'faq-real',
+          label: 'FAQ answers are yours',
+          detail:
+            'The assistant answers from src/lib/data/faq.ts and your policy pages. Whatever is wrong in there will be repeated confidently to customers.',
+          href: '/admin#ai',
+        },
+        {
+          id: 'chat-tested',
+          label: 'Asked it three real questions',
+          detail:
+            'Open the widget on the storefront and ask what a customer would — sizing, delivery, a refund. Check that it hands off instead of guessing.',
+          href: '/',
+          external: true,
         },
       ],
     },

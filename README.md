@@ -46,7 +46,11 @@ outgrow the template; you just add products and change one line.
 
 ## ✨ Highlights
 
-- **Admin Studio** — a secure `/admin` cockpit: one big settings form, a product manager and a self-updating launch checklist. Configure the whole store without touching code.
+- **Admin Studio** — a secure `/admin` cockpit: a five-step setup wizard, one big searchable settings form, a product manager and a self-updating launch checklist. Configure the whole store without touching code.
+- **Setup wizard** — [`/admin/setup`](src/components/admin/setup-wizard.tsx) asks the five things that can't be guessed (store type, brand, design, payments, assistant) and writes the same config file the full studio does. Everything else keeps working on sensible defaults.
+- **Swappable payments** — Stripe, PayPal, Mollie, any hosted payment link, or bank transfer/invoice — chosen from a dropdown, not a rewrite. One `startCheckout` contract behind them all ([`src/lib/payments`](src/lib/payments/index.ts)), and the studio shows which keys each one is still missing.
+- **AI shop assistant** — an optional chat widget that answers from *your* catalogue, policies and FAQ ([`/api/chat`](src/app/api/chat/route.ts)). Powered by Claude when `ANTHROPIC_API_KEY` is set; falls back to FAQ matching when it isn't, so it works on a fresh clone and never invents an answer.
+- **AI copy assist** — "write this for me" buttons on the tagline, hero, founder story and newsletter fields. Drafts land in the form for you to edit; nothing is saved until you press Save.
 - **Design system with real range** — 8 theme presets × 4 typography pairings × any accent colour, all switchable in the studio. Hundreds of distinct looks from the same components.
 - **Homepage composer** — every homepage section (story, testimonials, Instagram, journal, newsletter…) toggles on/off in the admin, and the hero, founder-story and newsletter copy are all editable there too. No layout surgery.
 - **Optional founder story & history** — a beautiful, ready-made section with founder portrait, pull quote and company timeline. Fill in your own story or ship the elegant placeholder until you have one.
@@ -55,9 +59,9 @@ outgrow the template; you just add products and change one line.
 - **Working account flow** — register/sign-in/sign-out demo with a personalised dashboard (clearly labeled, per-browser, no passwords stored) and a one-file seam to plug in Auth.js/Clerk/Shopify accounts.
 - **Security-hardened** — rate-limited constant-time admin login, signed HttpOnly sessions, CSRF checks, strict security headers, validated checkout input. See [SECURITY.md](SECURITY.md).
 - **Config-driven** — brand, currencies, languages, announcements, feature flags all live in [`src/config`](src/config); your overrides live in one portable JSON file.
-- **Zero image assets required** — a deterministic "studio gradient" placeholder system ([`MediaImage`](src/components/ui/media-image.tsx)) makes a fresh install look complete. Drop in real photos any time.
+- **Zero image assets required** — a deterministic placeholder system ([`MediaImage`](src/components/ui/media-image.tsx)) makes a fresh install look complete. Five art styles (studio, duotone from your accent, mesh, linen, mono), optional film grain and brand monogram, product framing and hover treatment — all set in the studio. Drop in real photos any time.
 - **Commerce state** — cart, wishlist, compare, recently-viewed, save-for-later, currency & locale — all persisted to `localStorage`.
-- **Real checkout** — Stripe Checkout, working discount codes, a demo-mode fallback when no key is configured (see [Taking payments](#-taking-payments)).
+- **Real checkout** — hosted checkout with the provider of your choice, working discount codes re-validated server-side, totals recomputed on the server before anything is charged, and an honest demo mode when nothing is configured yet (see [Taking payments](#-taking-payments)).
 - **Forms that actually deliver** — the contact form and every newsletter sign-up post to real API routes and arrive by email (Resend) or a JSON webhook (Zapier, Slack, a spreadsheet, your CRM). Rate-limited, honeypot-protected, same-origin checked. See [Receiving customer messages](#-receiving-customer-messages).
 - **Analytics with consent built in** — Plausible, GA4 or Umami, chosen in the studio, plus the standard ecommerce funnel (`view_item` → `add_to_cart` → `begin_checkout` → `purchase`, and search terms). Nothing loads until the visitor agrees.
 - **GDPR cookie banner** — granular categories, reject as easy as accept, re-openable from the footer. Hides itself entirely when the store sets no tracking cookies.
@@ -100,14 +104,20 @@ Checkout — see [Taking payments](#-taking-payments) below. Nothing in
 ## 🎛 Admin Studio (`/admin`)
 
 The template's answer to "make launching as SaaS-easy as possible": a
-password-protected studio where the owner fills out **one big form** and the
-store is configured — no code, no hunting through files.
+password-protected studio where the owner answers questions and the store is
+configured — no code, no hunting through files.
 
 | Page | Covers |
 | --- | --- |
-| **Store settings** | Brand & identity, contact, store mode + featured product, design (8 themes × 4 font pairings × accent, dark-mode), announcements & countdown, homepage composer (14 section toggles + hero copy), founder story & timeline editor, newsletter copy, all 11 feature flags, discount codes, currencies & languages, social links, trust numbers, payment badges, SEO/domain, demo-catalogue visibility — one Save button. |
+| **Setup wizard** | The five-minute path: store type → brand → design → payments → assistant. Writes the same config file as the studio, so you can leave for the full form at any point. Only shown as a prompt until you finish it once. |
+| **Store settings** | Everything, in one searchable form: brand & identity, contact, store mode + featured product, design (8 themes × 4 font pairings × accent × corner style), **imagery** (5 placeholder art styles, grain, monogram, product framing, hover), announcements & countdown, homepage composer (14 section toggles + hero copy), founder story & timeline, newsletter copy, **16 feature flags** grouped by intent, **payments & checkout** (provider, keys status, shipping, tax, express), **AI assistant** (model, greeting, suggested questions, private knowledge, hand-off), discount codes, currencies & languages, social links, trust numbers, payment badges, analytics & consent, SEO/domain, demo-catalogue visibility. One Save button, or ⌘/Ctrl+S from anywhere. |
 | **Products** | Add, edit, duplicate and delete products (title, price, images, colours, sizes, collections, stock, flags). Demo products can be duplicated as starting points. |
-| **Launch checklist** | Live launch progress — most items tick themselves as the config changes. |
+| **Launch checklist** | Live launch progress — most items tick themselves as the config changes, including which payment keys are still missing and whether the assistant is grounded in real content. |
+
+Finding things in a form this size is the job of the toolbar at the top: type
+`paypal`, `dark mode` or `chat` and everything else collapses away; the jump
+links below it scroll straight to a section. Unsaved changes are announced in
+the save bar and guarded on tab-close.
 
 How it works (and why it's safe):
 
@@ -272,17 +282,71 @@ src/
 
 ## 💳 Taking payments
 
-Checkout uses **real Stripe Checkout** — [`src/app/api/checkout/route.ts`](src/app/api/checkout/route.ts)
-creates a live Checkout Session and the Pay button redirects to it.
+**Which provider takes the money is a setting, not a code change.** Pick it in
+the Admin Studio → *Payments & checkout* (or in the setup wizard); the
+checkout, the cart and the order emails all follow.
 
-1. Copy [`.env.example`](.env.example) to `.env.local`.
-2. Add a test key from the [Stripe dashboard](https://dashboard.stripe.com/test/apikeys) as `STRIPE_SECRET_KEY`.
-3. Restart `npm run dev` — checkout now charges (in test mode) and lands on `/checkout/success`.
+| Provider | Needs | Good for |
+| --- | --- | --- |
+| **Demo mode** | nothing | While you build. Checkout works end-to-end, explains that payment isn't live, charges nobody. |
+| **Stripe** | `STRIPE_SECRET_KEY` | Cards, Apple Pay, Google Pay, local methods. The most complete option. |
+| **PayPal** | `PAYPAL_CLIENT_ID`, `PAYPAL_CLIENT_SECRET` (+ `PAYPAL_ENV=live`) | Fastest account to open, and the wallet many shoppers already have. |
+| **Mollie** | `MOLLIE_API_KEY` | iDEAL, Bancontact, SEPA, cards — the European default. |
+| **Payment link** | a URL | Any hosted checkout you already have: a Stripe/PayPal link, Gumroad, Payhip, Ko-fi. No keys. |
+| **Bank transfer / invoice** | a delivery channel (below) | Take the order now, get paid out of band. The buyer sees your instructions and a reference; the order lands in your inbox or webhook. |
 
-No key set? Checkout stays in demo mode: the Pay button shows a clear message
-instead of silently failing. Charges always use `siteConfig.defaultCurrency`
-— the multi-currency switcher elsewhere in the store is illustrative, so it's
-never used to move real money.
+All of them go through one contract in [`src/lib/payments`](src/lib/payments/index.ts):
+
+```
+Pay clicked → POST /api/checkout → startCheckout(order)
+                                    → { kind: 'redirect', url }      hosted checkout / link
+                                    → { kind: 'placed', reference }  invoice & bank transfer
+                                    → { kind: 'unavailable', … }     demo mode or missing keys
+```
+
+Adding a provider is one entry in `PAYMENT_PROVIDER_CATALOG` (the studio picks
+it up automatically, env-var status included) plus one function. Nothing else
+in the app changes.
+
+Two things are never trusted from the browser: **the totals** (shipping, tax
+and the discount are recomputed server-side by
+[`computeTotals`](src/lib/order-totals.ts) before anything is charged) and
+**the discount code** (re-validated against the configured codes). Charges
+always use `siteConfig.defaultCurrency` — the multi-currency switcher
+elsewhere is illustrative and never moves real money.
+
+PayPal note: approving an order doesn't take the money, capturing it does.
+[`/api/checkout/return`](src/app/api/checkout/return/route.ts) captures on the
+way back before showing the success page.
+
+---
+
+## 🤖 The AI assistant
+
+An optional chat widget that answers shoppers from **your** store — the live
+catalogue, the policy pages, the FAQ, plus any private notes you add in the
+studio. Assembled in [`src/lib/ai/store-context.ts`](src/lib/ai/store-context.ts),
+answered by [`/api/chat`](src/app/api/chat/route.ts).
+
+- **With `ANTHROPIC_API_KEY`** it answers with Claude (pick Opus 5, Sonnet 5 or
+  Haiku 4.5 in the studio). The key is server-side only and never reaches the
+  browser; the system prompt is cached so follow-up messages cost a fraction of
+  the first.
+- **Without a key** the same widget still works, matching questions against
+  your FAQ and catalogue and handing off to your support email when it can't
+  help. A fresh clone has a working help button on day one.
+- **Grounded on purpose.** It's told to hand off rather than guess, it can't
+  look up orders or see customer data, and it's given no discount codes it
+  shouldn't share. It updates itself the moment you edit a product or an FAQ
+  answer — which also means anything wrong in there gets repeated confidently,
+  so keep them honest.
+- Rate-limited per IP, with a capped history and reply length, so an abandoned
+  tab can't run up a bill.
+
+The same key powers **copy assist** in the studio: *write this for me* buttons
+on the tagline, hero, founder story and newsletter fields. Drafts land in the
+form for you to edit — nothing is written to disk until you press Save, and the
+model is told never to invent awards, ratings or customer counts.
 
 ---
 

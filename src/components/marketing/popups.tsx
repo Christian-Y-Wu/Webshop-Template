@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Check, Gift, Loader2, MessageCircle, ShoppingBag, X } from 'lucide-react';
+import { Check, Loader2, ShoppingBag, X } from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { HoneypotField } from '@/components/ui/honeypot';
 import { MediaImage } from '@/components/ui/media-image';
@@ -245,63 +245,5 @@ export function RecentlyPurchasedPopup() {
   );
 }
 
-/* ---- Live chat launcher (placeholder) ------------------------------------ */
-export function LiveChatButton() {
-  const { stickyBarVisible } = useUI();
-  const [open, setOpen] = useState(false);
-  if (!siteConfig.features.liveChat) return null;
-
-  return (
-    <>
-      <button
-        onClick={() => setOpen((o) => !o)}
-        className={cn(
-          'fixed right-4 z-[var(--z-popover)] grid h-14 w-14 place-items-center rounded-full bg-ink text-canvas shadow-lift transition-transform hover:scale-105',
-          stickyBarVisible ? 'bottom-20' : 'bottom-4',
-        )}
-        aria-label="Open chat"
-      >
-        {open ? <X size={22} /> : <MessageCircle size={22} />}
-      </button>
-      <AnimatePresence>
-        {open && (
-          <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: 16, scale: 0.96 }}
-            transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-            className={cn(
-              'fixed right-4 z-[var(--z-popover)] w-[min(90vw,340px)] overflow-hidden rounded-3xl border border-line bg-surface shadow-pop',
-              stickyBarVisible ? 'bottom-36' : 'bottom-20',
-            )}
-          >
-            <div className="flex items-center gap-3 bg-ink p-4 text-canvas">
-              <span className="grid h-9 w-9 place-items-center rounded-full bg-accent text-accent-ink">
-                <Gift size={17} />
-              </span>
-              <div>
-                <p className="text-sm font-medium">{siteConfig.name} Concierge</p>
-                <p className="text-xs text-canvas/60">Typically replies in a few minutes</p>
-              </div>
-            </div>
-            <div className="space-y-3 p-4">
-              <div className="max-w-[85%] rounded-2xl rounded-tl-sm bg-surface-muted px-3.5 py-2.5 text-sm text-ink-soft">
-                Hi there 👋 Welcome to {siteConfig.name}. How can we help you today?
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {['Track my order', 'Sizing help', 'Returns'].map((s) => (
-                  <button key={s} className="rounded-pill border border-line px-3 py-1.5 text-xs text-ink-soft hover:border-ink hover:text-ink">
-                    {s}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="border-t border-line p-3">
-              <input placeholder="Type a message…" className="input py-2.5 text-sm" />
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </>
-  );
-}
+/* The chat launcher used to live here as a non-functional mock-up. It is now
+   a real assistant in chat-widget.tsx — see that file. */

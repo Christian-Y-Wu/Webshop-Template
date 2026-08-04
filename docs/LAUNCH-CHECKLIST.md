@@ -23,10 +23,19 @@ automatically — prefer working there). Details for every item are in the
 
 ## Payments
 
-- [ ] `STRIPE_SECRET_KEY` set (test key first)
-- [ ] Test order placed end-to-end with `4242 4242 4242 4242`
+- [ ] Provider chosen in the studio (Stripe / PayPal / Mollie / payment link / bank transfer)
+- [ ] That provider's keys set — the studio says which are missing
+- [ ] Test order placed end-to-end (Stripe `4242 4242 4242 4242`, PayPal sandbox buyer, Mollie "paid")
+- [ ] Flat shipping rate and estimated tax % match what you actually charge
 - [ ] Discount codes reviewed (WELCOME10 / FREESHIP ship enabled)
-- [ ] Live key set in the host's env vars on launch day
+- [ ] Live keys set in the host's env vars on launch day — never committed
+
+## Shop assistant
+
+- [ ] Chat widget decision made (on with Claude, on with FAQ answers, or off)
+- [ ] FAQ and policy pages are yours — the assistant repeats them verbatim
+- [ ] Asked it three real customer questions and checked it hands off instead of guessing
+- [ ] `ANTHROPIC_API_KEY` set in the host's env vars (only if you want AI answers live)
 
 ## Customer messages
 

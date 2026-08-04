@@ -2,7 +2,12 @@ import { readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { NextRequest, NextResponse } from 'next/server';
 import { requireAdmin, writesAllowed } from '@/lib/admin/auth';
-import { validateSettings, type StoreSettings } from '@/config/settings-schema';
+import {
+  PAYMENT_PROVIDER_CATALOG,
+  validateSettings,
+  type StoreSettings,
+} from '@/config/settings-schema';
+import { missingEnvVars } from '@/lib/payments';
 import { applyStoreSettings, siteDefaults } from '@/config/site';
 import { demoCatalog } from '@/lib/data/products';
 import { collections } from '@/lib/data/collections';
@@ -55,6 +60,15 @@ export async function GET(req: NextRequest) {
     meta: {
       writable: writesAllowed(),
       stripeConfigured: Boolean(process.env.STRIPE_SECRET_KEY),
+      // Which payment providers could actually take money right now. The
+      // studio shows this next to each choice so nobody switches provider and
+      // discovers the missing key only when a customer tries to pay.
+      paymentProviders: PAYMENT_PROVIDER_CATALOG.map((p) => ({
+        value: p.value,
+        missing: missingEnvVars(p.value),
+      })),
+      /** True when the server has an ANTHROPIC_API_KEY for chat + copy assist. */
+      aiConfigured: Boolean(process.env.ANTHROPIC_API_KEY),
       siteUrl: resolveSiteUrl(),
       siteUrlFromEnv: Boolean(
         process.env.NEXT_PUBLIC_SITE_URL ||

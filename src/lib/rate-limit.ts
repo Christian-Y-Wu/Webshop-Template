@@ -153,3 +153,17 @@ export const NEWSLETTER_LIMIT: RateLimitRule = {
   limit: 10,
   windowMs: 10 * 60 * 1000,
 };
+
+/** Chat messages: a real conversation, not a way to spend someone's AI budget. */
+export const CHAT_LIMIT: RateLimitRule = {
+  name: 'chat',
+  limit: 30,
+  windowMs: 10 * 60 * 1000,
+};
+
+/** Admin copy generation: already behind a login, capped against runaway loops. */
+export const AI_ASSIST_LIMIT: RateLimitRule = {
+  name: 'ai-assist',
+  limit: 40,
+  windowMs: 10 * 60 * 1000,
+};

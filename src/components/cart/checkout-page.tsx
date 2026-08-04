@@ -2,14 +2,32 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
-import { ChevronLeft, Gift, Lock, ShieldCheck, Tag, Truck } from 'lucide-react';
+import { Check, ChevronLeft, Gift, Lock, ShieldCheck, Tag, Truck } from 'lucide-react';
 import { useStore } from '@/components/providers/store-provider';
 import { MediaImage } from '@/components/ui/media-image';
 import { PaymentIcons } from '@/components/ui/payment-icons';
 import { siteConfig } from '@/config/site';
+import { PAYMENT_PROVIDER_CATALOG } from '@/config/settings-schema';
 import { analytics } from '@/lib/analytics';
 import { formatMoney } from '@/lib/utils';
-import { findDiscount, applyDiscount } from '@/lib/discounts';
+import { findDiscount } from '@/lib/discounts';
+import { computeTotals } from '@/lib/order-totals';
+
+/** What the buyer is told about paying, per configured provider. */
+const PAYMENT_NOTE: Record<string, string> = {
+  stripe: 'Payment is processed securely by Stripe — you’ll be redirected to complete your purchase.',
+  paypal: 'You’ll be redirected to PayPal to approve the payment, then straight back here.',
+  mollie: 'You’ll be redirected to Mollie to pay by card, iDEAL, Bancontact or bank transfer.',
+  paymentLink: 'You’ll be taken to our secure checkout page to complete the payment.',
+  invoice: 'Place your order now and pay by bank transfer — we’ll send the details with your confirmation.',
+  demo: 'This store is still in demo mode, so no payment is taken and no order is placed.',
+};
+
+interface PlacedOrder {
+  reference: string;
+  instructions: string;
+  delivered: boolean;
+}
 
 export function CheckoutPageContent() {
   const { lines, subtotal, hydrated } = useStore();
@@ -17,6 +35,8 @@ export function CheckoutPageContent() {
   // never the shopper's illustrative display currency — see the note on
   // siteConfig.currencies and src/app/api/checkout/route.ts.
   const currency = siteConfig.currencies.find((c) => c.code === siteConfig.defaultCurrency) ?? siteConfig.currencies[0];
+  const provider = siteConfig.checkout.provider;
+  const providerMeta = PAYMENT_PROVIDER_CATALOG.find((p) => p.value === provider);
 
   const [email, setEmail] = useState('');
   const [discount, setDiscount] = useState('');
@@ -24,12 +44,11 @@ export function CheckoutPageContent() {
   const [discountError, setDiscountError] = useState(false);
   const [loading, setLoading] = useState(false);
   const [payError, setPayError] = useState<string | null>(null);
+  const [placed, setPlaced] = useState<PlacedOrder | null>(null);
 
-  const shippingBase = subtotal >= siteConfig.freeShippingThreshold || subtotal === 0 ? 0 : 6.95;
-  const { shipping, discountAmount } = applyDiscount(subtotal, shippingBase, appliedDiscount);
-  const taxableAmount = Math.max(0, subtotal - discountAmount);
-  const tax = taxableAmount * 0.08;
-  const total = taxableAmount + shipping + tax;
+  // Exactly the formula the server re-runs before charging anything, so the
+  // number on the button is always the number the buyer pays.
+  const { shipping, discountAmount, tax, total } = computeTotals(lines, appliedDiscount?.code);
 
   function applyDiscountCode() {
     const found = findDiscount(discount);
@@ -40,8 +59,8 @@ export function CheckoutPageContent() {
   async function handlePay() {
     setLoading(true);
     setPayError(null);
-    // Recorded before the redirect to Stripe: pairing this with `purchase`
-    // on the success page is what makes checkout drop-off measurable.
+    // Recorded before the redirect to the payment provider: pairing this with
+    // `purchase` on the success page is what makes drop-off measurable.
     analytics.beginCheckout(
       total,
       lines.reduce((sum, l) => sum + l.quantity, 0),
@@ -53,27 +72,65 @@ export function CheckoutPageContent() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           lines: lines.map((l) => ({ title: l.title, price: l.price, quantity: l.quantity })),
-          shipping,
-          tax,
           discountCode: appliedDiscount?.code,
           customerEmail: email || undefined,
         }),
       });
       const data = await res.json();
+
       if (data.url) {
         window.location.href = data.url;
         return;
       }
-      setPayError(
-        data.error === 'not_configured'
-          ? 'Add STRIPE_SECRET_KEY to .env.local to accept real payments — this is demo mode.'
-          : 'Something went wrong placing your order. Please try again.',
-      );
+      if (data.placed) {
+        setPlaced({ reference: data.reference, instructions: data.instructions, delivered: data.delivered });
+        return;
+      }
+      if (data.error === 'not_configured') {
+        setPayError(
+          data.reason === 'demo'
+            ? 'This store is in demo mode — no payment was taken. Pick a payment provider in the Admin Studio to go live.'
+            : `Payments aren’t finished being set up${
+                data.missing?.length ? ` (missing ${data.missing.join(', ')})` : ''
+              }. Please get in touch and we’ll take your order directly.`,
+        );
+        return;
+      }
+      setPayError(data.message ?? 'Something went wrong placing your order. Please try again.');
     } catch {
       setPayError('Something went wrong placing your order. Please try again.');
     } finally {
       setLoading(false);
     }
+  }
+
+  // Invoice / bank-transfer orders never leave the site, so the confirmation
+  // has to live here rather than on the post-redirect success page.
+  if (placed) {
+    return (
+      <div className="container-page max-w-xl py-24 text-center">
+        <span className="mx-auto grid h-14 w-14 place-items-center rounded-full bg-success/10 text-success">
+          <Check size={26} />
+        </span>
+        <h1 className="mt-6 font-serif text-3xl">Order received</h1>
+        <p className="mt-3 text-ink-soft">
+          Thank you — your reference is <strong className="text-ink">{placed.reference}</strong>.
+        </p>
+        {placed.instructions && (
+          <p className="mt-6 whitespace-pre-wrap rounded-card border border-line bg-surface p-5 text-left text-sm text-ink-soft">
+            {placed.instructions}
+          </p>
+        )}
+        <p className="mt-6 text-xs text-ink-muted">
+          {placed.delivered
+            ? 'We’ve got your order and will confirm by email shortly.'
+            : `Please quote your reference when you pay, or contact us at ${siteConfig.email}.`}
+        </p>
+        <Link href="/collections/all" className="btn-outline mt-8">
+          Continue shopping
+        </Link>
+      </div>
+    );
   }
 
   if (hydrated && lines.length === 0) {
@@ -101,19 +158,28 @@ export function CheckoutPageContent() {
               </Link>
             </div>
 
-            {/* Express */}
-            <div className="mt-8">
-              <div className="grid grid-cols-3 gap-2">
-                {['Shop Pay', 'Apple Pay', 'G Pay'].map((m) => (
-                  <button key={m} className="flex h-12 items-center justify-center rounded-xl border border-line bg-canvas text-sm font-semibold text-ink-soft transition-colors hover:border-ink">
-                    {m}
-                  </button>
-                ))}
+            {/* Express — the wallet buttons the provider will offer on its own
+                hosted page. Switched off under Payments & checkout. */}
+            {siteConfig.checkout.expressCheckout && (
+              <div className="mt-8">
+                <div className="grid grid-cols-3 gap-2">
+                  {['Shop Pay', 'Apple Pay', 'G Pay'].map((m) => (
+                    <button
+                      key={m}
+                      type="button"
+                      onClick={handlePay}
+                      disabled={loading}
+                      className="flex h-12 items-center justify-center rounded-xl border border-line bg-canvas text-sm font-semibold text-ink-soft transition-colors hover:border-ink disabled:opacity-60"
+                    >
+                      {m}
+                    </button>
+                  ))}
+                </div>
+                <div className="my-6 flex items-center gap-4 text-xs text-ink-muted">
+                  <span className="h-px flex-1 bg-line" /> or pay another way <span className="h-px flex-1 bg-line" />
+                </div>
               </div>
-              <div className="my-6 flex items-center gap-4 text-xs text-ink-muted">
-                <span className="h-px flex-1 bg-line" /> or pay another way <span className="h-px flex-1 bg-line" />
-              </div>
-            </div>
+            )}
 
             {/* Contact */}
             <form className="space-y-8" onSubmit={(e) => e.preventDefault()}>
@@ -148,13 +214,21 @@ export function CheckoutPageContent() {
                 <legend className="mb-3 font-serif text-lg">Payment</legend>
                 <div className="rounded-xl border border-line bg-canvas p-4 text-sm text-ink-muted">
                   <p className="flex items-center gap-2">
-                    <Lock size={14} /> Payment is processed securely via Stripe — you’ll be redirected to complete your purchase.
+                    <Lock size={14} className="shrink-0" />
+                    {PAYMENT_NOTE[provider] ?? providerMeta?.description}
                   </p>
                 </div>
               </fieldset>
 
               <button type="button" onClick={handlePay} disabled={loading} className="btn-accent w-full py-4 text-base disabled:opacity-70">
-                <Lock size={16} /> {loading ? 'Redirecting…' : `Pay ${formatMoney(total, currency)}`}
+                <Lock size={16} />
+                {loading
+                  ? provider === 'invoice'
+                    ? 'Placing your order…'
+                    : 'Redirecting…'
+                  : provider === 'invoice'
+                    ? `Place order · ${formatMoney(total, currency)}`
+                    : `Pay ${formatMoney(total, currency)}`}
               </button>
               {payError && (
                 <p className="rounded-xl bg-surface-muted p-3 text-center text-xs text-ink-soft">{payError}</p>
@@ -224,10 +298,12 @@ export function CheckoutPageContent() {
                 </dt>
                 <dd className="font-medium">{shipping === 0 ? 'Free' : formatMoney(shipping, currency)}</dd>
               </div>
-              <div className="flex justify-between">
-                <dt className="text-ink-soft">Estimated tax</dt>
-                <dd className="font-medium">{formatMoney(tax, currency)}</dd>
-              </div>
+              {tax > 0 && (
+                <div className="flex justify-between">
+                  <dt className="text-ink-soft">Estimated tax</dt>
+                  <dd className="font-medium">{formatMoney(tax, currency)}</dd>
+                </div>
+              )}
             </dl>
             <div className="mt-4 flex items-center justify-between border-t border-line pt-4">
               <span className="font-medium">Total</span>

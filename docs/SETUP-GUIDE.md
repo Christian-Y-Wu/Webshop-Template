@@ -37,9 +37,15 @@ ADMIN_PASSWORD=pick-a-long-passphrase
 ## Step 2 — The Admin Studio: one form to rule them all (20–30 min)
 
 Open **http://localhost:3000/admin** and sign in. This is the SaaS-style
-cockpit of the template — everything an owner needs, no code:
+cockpit of the template — everything an owner needs, no code.
 
-**Start at the top: pick a Store type.** The first block of Store settings is a
+**In a hurry? Take the wizard.** `/admin/setup` (linked at the top of every
+studio page until you finish it) asks the five things nobody can guess for
+you — store type, brand, design, payments, assistant — and saves the same
+config file the full form does. Five minutes to a store that's recognisably
+yours; come back to the full studio for the rest whenever you like.
+
+**Or start at the top of Store settings: pick a Store type.** The first block is a
 one-click starter for the kind of shop you're building — Fashion, Beauty,
 Single-product/DTC, Digital downloads, Food & drink, Home, Tech, or a Services
 studio. Picking one sets a matching theme, homepage layout, feature mix and
@@ -49,12 +55,17 @@ it never touches your brand name, products or contact details.
 
 | Page | What you do there |
 | --- | --- |
-| **Store settings** | The big form: **store type starter**, brand, contact, store mode, design (8 theme presets, 4 font pairings, accent colour, light/dark), announcements, homepage composer (per-section toggles + hero copy), founder story & timeline, newsletter copy, feature toggles, discount codes, currencies & languages, social links, trust numbers, SEO/domain. One Save button. |
+| **Setup wizard** | The short path: store type → brand → design → payments → assistant. |
+| **Store settings** | The big form: **store type starter**, brand, contact, store mode, design (8 theme presets, 4 font pairings, accent colour, corner style, light/dark), **imagery** (placeholder art style, grain, monogram, product framing, hover), announcements, homepage composer (per-section toggles + hero copy), founder story & timeline, newsletter copy, 16 feature toggles, **payments & checkout**, **AI assistant**, discount codes, currencies & languages, social links, trust numbers, analytics & consent, SEO/domain. One Save button. |
 | **Products** | Add/edit/delete your products; duplicate demo entries as starting points; hide the demo catalogue when yours are ready. |
 | **Launch checklist** | Live progress toward launch — items tick themselves as you configure. |
 
 Keep the storefront open in a second tab — every save hot-reloads it
 instantly, so it doubles as a live preview.
+
+Two things make the long form manageable: the **search box** at the top (type
+`paypal`, `grain`, `dark mode` — everything else collapses away) and
+**⌘/Ctrl+S**, which saves from anywhere on the page.
 
 What the studio actually does: it writes two small JSON files —
 `src/config/store-settings.json` and `src/lib/data/custom-products.json`.
@@ -84,13 +95,56 @@ cross-references with a "did you mean…" suggestion.
 
 ## Step 4 — Payments (10 min)
 
-1. In the [Stripe dashboard](https://dashboard.stripe.com/test/apikeys), copy a **test** secret key.
-2. Add it to `.env.local`: `STRIPE_SECRET_KEY=sk_test_…`
-3. Restart `npm run dev`, add something to the cart, and pay with the test
-   card `4242 4242 4242 4242` (any future date, any CVC).
-4. Confirm you land on `/checkout/success` and the payment shows in Stripe.
+Choose the provider in **Store settings → Payments & checkout**. Each card
+shows whether its keys are already set, so you can see what's missing before a
+customer does. Add the keys to `.env.local`, restart `npm run dev`, and the
+same choice keeps working — you never edit checkout code.
 
-Swap to the live key **in your host's environment variables** on launch day.
+| If you have… | Choose | Then add |
+| --- | --- | --- |
+| Nothing yet | **Demo mode** | Nothing. Checkout works and explains that payment isn't live. |
+| A Stripe account | **Stripe** | `STRIPE_SECRET_KEY` — a **test** key from the [dashboard](https://dashboard.stripe.com/test/apikeys). |
+| A PayPal business account | **PayPal** | `PAYPAL_CLIENT_ID` + `PAYPAL_CLIENT_SECRET` (sandbox by default; `PAYPAL_ENV=live` when you're ready). |
+| A Mollie account (EU) | **Mollie** | `MOLLIE_API_KEY`. |
+| A checkout page elsewhere | **Payment link** | Paste the URL in the studio. No keys. |
+| Customers who pay by transfer | **Bank transfer / invoice** | Nothing — but set up Step 4.5 first, or orders only reach your terminal. |
+
+Then place a test order end to end and confirm you land on
+`/checkout/success`. Stripe: card `4242 4242 4242 4242`, any future date, any
+CVC. PayPal: a sandbox buyer account. Mollie: choose "paid" on its test screen.
+
+While you're on that page, check **shipping and tax**: the template ships with
+a flat rate and an estimated tax percentage that are placeholders, not advice.
+
+Swap to live keys **in your host's environment variables** on launch day —
+never commit them.
+
+## Step 4.2 — The shop assistant (5 min, optional)
+
+The chat widget answers shoppers from your own catalogue, policies and FAQ.
+It works with no setup at all — it matches questions against your FAQ and
+hands off to your support email when it can't help.
+
+To let it actually converse, add an [Anthropic API key](https://console.anthropic.com/settings/keys)
+to `.env.local`:
+
+```
+ANTHROPIC_API_KEY=sk-ant-…
+```
+
+Restart, then open **Store settings → AI assistant** to set its name, opening
+message, suggested questions, and — the part that matters most — *what else it
+should know*: the sizing quirk, the lead time, the thing you won't ship. Your
+products and policies are already given to it; that box is for what isn't
+written down anywhere.
+
+The same key switches on **write this for me** buttons on the tagline, hero,
+founder story and newsletter fields. They fill the form; you still edit and
+Save.
+
+Before launch, open the widget on the storefront and ask it three things a real
+customer would. If it says something wrong, the fix is almost always in
+`src/lib/data/faq.ts` or your policy pages — it repeats what it's given.
 
 ## Step 4.5 — Make the forms reach you (5 min)
 

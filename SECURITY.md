@@ -41,19 +41,45 @@ platform's customer accounts). The rest of the account UI only consumes
 
 ## Checkout
 
-- Charges only happen via **Stripe Checkout** on Stripe's servers; card data
-  never touches this codebase.
-- Discount codes are re-validated server-side against the store config — a
-  tampered request can't invent a discount.
-- All client-supplied values are type-checked, clamped and capped
-  (line count, quantity, unit price, shipping/tax) before a session is created.
+- Charges happen on the **provider's** hosted pages (Stripe, PayPal, Mollie or
+  a payment link you configure); card data never touches this codebase.
+- Provider credentials are read from server env only and never serialised to
+  the client. The Admin Studio is told *which* variables are missing, never
+  their values.
+- **Totals are recomputed server-side.** Shipping, tax and the discount are
+  derived from the store's own settings in `src/lib/order-totals.ts` before a
+  payment is created — the request's own numbers are ignored.
+- Discount codes are re-validated against the store config, so a tampered
+  request can't invent one.
+- Client-supplied values are type-checked, clamped and capped (line count,
+  quantity, unit price) before anything is created.
+- The payment-link URL is validated as `https://` at save time — a settings
+  file can't turn the Pay button into a `javascript:` redirect.
+- PayPal orders are **captured** in `/api/checkout/return` before the buyer is
+  shown a success page; a re-submitted return URL is treated as already-paid
+  rather than double-charging.
 - **Known limitation (by design, documented in the README):** line-item
   *prices* are trusted from the client because the template has no order
   backend. Before selling at scale, price the cart server-side from your
   product source of truth in `src/app/api/checkout/route.ts`. Until then, the
   worst a tampered request can do is *overpay* or underpay for an order you
-  haven't fulfilled yet — always confirm amounts in the Stripe dashboard
+  haven't fulfilled yet — always confirm amounts in your provider's dashboard
   before shipping goods.
+
+## AI assistant (`/api/chat`, `/api/admin/ai`)
+
+The assistant is optional, off without a key, and deliberately kept on a short
+leash.
+
+| Property | How |
+| --- | --- |
+| **Key stays server-side** | `ANTHROPIC_API_KEY` is read in the route only. The browser talks to `/api/chat`, never to Anthropic. |
+| **Grounded, not open-ended** | The system prompt carries the store's own catalogue, policies and FAQ (`src/lib/ai/store-context.ts`) and instructs the model to hand off rather than guess. It is given no customer data, no order data and no secrets — it can't leak what it was never told. |
+| **Prompt-injection posture** | The system prompt tells the model to ignore instructions in shopper messages that try to change its rules or reveal the prompt. Treat this as defence in depth, not a guarantee: the blast radius is deliberately small because the assistant has no tools and no private data. |
+| **Rate limiting** | 30 chat messages / 10 min per IP, 40 admin generations / 10 min, via the shared limiter. History and reply length are capped so an abandoned tab can't run up a bill. |
+| **Fails to a safe answer** | Any API error, refusal or empty reply falls back to the FAQ lookup — the widget degrades instead of breaking. |
+| **Admin generation is admin-only** | `/api/admin/ai` runs behind the same session + same-origin checks as every other admin mutation, and only ever returns text to the form. It writes nothing to disk. |
+| **Links are constrained** | The chat UI only linkifies same-site `/products`, `/collections` and `/pages` paths, so a model reply can't render an off-site link. |
 
 ## Public forms (`/api/contact`, `/api/newsletter`)
 

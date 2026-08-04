@@ -2,11 +2,12 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { ExternalLink, ListChecks, LogOut, Package, SlidersHorizontal } from 'lucide-react';
+import { ExternalLink, ListChecks, LogOut, Package, SlidersHorizontal, Wand2 } from 'lucide-react';
 import { siteConfig } from '@/config/site';
 import { cn } from '@/lib/utils';
 
 const nav = [
+  { label: 'Setup wizard', href: '/admin/setup', icon: Wand2 },
   { label: 'Store settings', href: '/admin', icon: SlidersHorizontal },
   { label: 'Products', href: '/admin/products', icon: Package },
   { label: 'Launch checklist', href: '/admin/launch', icon: ListChecks },
@@ -101,6 +102,25 @@ export function AdminShell({
             <h1 className="font-serif text-2xl lg:text-3xl">{title}</h1>
             {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
           </header>
+
+          {/* First-run nudge. Disappears for good once the wizard is finished
+              (or the flag is set by hand) so it never nags an existing store. */}
+          {!siteConfig.setupComplete && pathname !== '/admin/setup' && (
+            <Link
+              href="/admin/setup"
+              className="mb-6 flex items-center justify-between gap-4 rounded-card border border-accent/30 bg-accent-soft px-5 py-4 transition-colors hover:border-accent/60"
+            >
+              <span>
+                <span className="block text-sm font-medium text-ink">New here? Start with the setup wizard.</span>
+                <span className="block text-xs text-ink-soft">
+                  Five questions — store type, brand, design, payments, assistant — and the rest keeps working on
+                  sensible defaults.
+                </span>
+              </span>
+              <Wand2 size={18} className="shrink-0 text-accent" />
+            </Link>
+          )}
+
           {children}
         </div>
       </div>
